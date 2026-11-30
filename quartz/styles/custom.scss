@@ -874,3 +874,80 @@ body[data-slug="constellations"]::after {
     padding: 1.6rem 1.2rem;
   }
 }
+
+/* === Динамические разделы и конструктор сетки === */
+.ej-sections-dynamic {
+  padding-top: 5.5rem !important;
+  justify-content: flex-start !important;
+}
+
+.ej-sec-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ej-sec-group-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 1rem;
+  margin-bottom: 0.2rem;
+  font-family: 'Cormorant Garamond', Georgia, serif;
+  font-size: 1.25rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #d4af6a;
+}
+
+.ej-sec-group-header::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(212, 175, 106, 0.4), transparent);
+}
+
+.ej-sec-badge {
+  padding: 0.12rem 0.45rem;
+  border: 1px solid rgba(212, 175, 106, 0.3);
+  font-size: 0.7rem;
+  color: #b5b1a8;
+}
+
+.ej-sec-badge.ej-badge-open {
+  border-color: rgba(130, 200, 150, 0.45);
+  color: #a8dfb8;
+}
+
+.ej-folder-edit-link {
+  color: #d4af6a;
+  text-decoration: underline;
+}
+
+.ej-mgr-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.ej-mgr-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  background: rgba(14, 19, 32, 0.8);
+  border: 1px solid rgba(212, 175, 106, 0.25);
+}
+
+.ej-mgr-item.ej-mgr-group {
+  border-style: dashed;
+  background: rgba(212, 175, 106, 0.06);
+}
+
+.ej-mgr-btns {
+  display: flex;
+  gap: 0.35rem;
+  flex-shrink: 0;
+}

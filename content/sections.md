@@ -1,72 +1,979 @@
 ---
-title: Разделы архива — Земной путь
+title: Разделы — Earthly Journey
 unlisted: true
 ---
 
-<div class="ej-hero ej-sections-page">
-<div class="ej-bg"></div>
+<div class="ej-hero ej-constellations-page ej-sections-dynamic">
+<div class="ej-topbar">
 <a href="/" class="ej-back-link">← НА ГЛАВНУЮ</a>
-<svg class="ej-astrolabe" viewBox="0 0 1600 900" fill="none" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid slice">
-<defs>
-<radialGradient id="goldFadeSec" cx="50%" cy="45%" r="50%">
-<stop offset="0%" stop-color="#f5d593" stop-opacity="0.55"/>
-<stop offset="60%" stop-color="#b89968" stop-opacity="0.2"/>
-<stop offset="100%" stop-color="#b89968" stop-opacity="0"/>
-</radialGradient>
-</defs>
-<circle cx="800" cy="450" r="440" stroke="url(#goldFadeSec)" stroke-width="0.7"/>
-<ellipse cx="800" cy="450" rx="580" ry="300" transform="rotate(-8 800 450)" stroke="url(#goldFadeSec)" stroke-width="0.6"/>
-</svg>
-<main class="ej-sections-wrap">
+<div id="ej-sec-auth-bar" class="ej-auth-bar"></div>
+</div>
+<main class="ej-const-wrap">
+<div id="ej-sec-nav-wrap" class="ej-author-back-wrap" style="display:none;">
+<button id="ej-sec-back-root" class="ej-action-btn">← ВСЕ РАЗДЕЛЫ</button>
+<button id="ej-sec-back-parent" class="ej-action-btn" style="display:none;">← НАЗАД В РАЗДЕЛ</button>
+<button id="ej-sec-new-folder" class="ej-action-btn" style="display:none;">+ ПОДПАПКА</button>
+<button id="ej-sec-edit-current" class="ej-action-btn" style="display:none;">✎ НАСТРОИТЬ РАЗДЕЛ</button>
+</div>
 <div class="ej-small-star">✦</div>
 <div class="ej-title-wrap">
 <span class="ej-line"></span>
-<h1 class="ej-title ej-title-sm">Разделы архива</h1>
+<h1 id="ej-sec-title" class="ej-title ej-title-sm">Разделы</h1>
 <span class="ej-line"></span>
 </div>
-<div class="ej-subtitle">СТРУКТУРА ЗНАНИЙ И НАВИГАЦИЯ</div>
-<div class="ej-grid">
-<a href="/Транскрибации/" class="ej-card">
-<div class="ej-card-num">I</div>
-<div class="ej-card-body">
-<div class="ej-card-title">Транскрибации</div>
-<div class="ej-card-desc">Текстовые расшифровки видеоматериалов, лекций, эфиров и устных свидетельств с таймкодами и тезисами.</div>
+<div id="ej-sec-subtitle" class="ej-subtitle">АРХИВ И ПРОСТРАНСТВА ПУТИ</div>
+<div id="ej-sec-toolbar" class="ej-const-toolbar">
+<div id="ej-sec-sort-box" class="ej-sort-box" style="display:none;">
+<label for="ej-sec-sort" class="ej-sort-label">Сортировка:</label>
+<select id="ej-sec-sort" class="ej-const-select">
+<option value="date-desc">Сначала новые</option>
+<option value="date-asc">Сначала старые</option>
+<option value="name-asc">По названию (А → Я)</option>
+<option value="name-desc">По названию (Я → А)</option>
+</select>
 </div>
-<div class="ej-card-go">→</div>
-</a>
-<a href="/Статьи/" class="ej-card">
-<div class="ej-card-num">II</div>
-<div class="ej-card-body">
-<div class="ej-card-title">Статьи и исследования</div>
-<div class="ej-card-desc">Аналитические разборы, личные наблюдения, систематизация практик и рабочие гипотезы.</div>
+<div class="ej-sec-toolbar-actions">
+<button id="ej-sec-manage-btn" class="ej-action-btn" style="display:none;">⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ</button>
+<button id="ej-sec-new-doc" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
 </div>
-<div class="ej-card-go">→</div>
-</a>
-<a href="/Первоисточники/" class="ej-card">
-<div class="ej-card-num">III</div>
-<div class="ej-card-body">
-<div class="ej-card-title">Первоисточники</div>
-<div class="ej-card-desc">Базовые тексты, трактаты, фрагменты книг, переводы и архивные документы без искажений.</div>
 </div>
-<div class="ej-card-go">→</div>
-</a>
-<a href="/Ссылки/" class="ej-card">
-<div class="ej-card-num">IV</div>
-<div class="ej-card-body">
-<div class="ej-card-title">Полезные ресурсы</div>
-<div class="ej-card-desc">Каталог внешних источников, каналов, справочников и инструментов для самостоятельного изучения.</div>
-</div>
-<div class="ej-card-go">→</div>
-</a>
-<a href="/constellations" class="ej-card ej-card-wide">
-<div class="ej-card-num">V</div>
-<div class="ej-card-body">
-<div class="ej-card-title">Созвездия</div>
-<div class="ej-card-desc">Свободные личные пространства Звёздных: дневники, сны, воспоминания, истории и посылы будущим воплощениям.</div>
-</div>
-<div class="ej-card-go">→</div>
-</a>
-</div>
-<div class="ej-sections-note">Внутри любого раздела доступны полнотекстовый поиск (<code>Ctrl + K</code>), древовидный проводник и интерактивный граф связей.</div>
+<div id="ej-sec-status" class="ej-const-status">Загрузка архива...</div>
+<div id="ej-sec-grid" class="ej-grid"></div>
+<div id="ej-sec-pagination" class="ej-pagination" style="display:none;"></div>
 </main>
+<div id="ej-sec-modal" class="ej-modal" style="display:none;">
+<div class="ej-modal-box">
+<button id="ej-sec-modal-close" class="ej-modal-close">✕</button>
+<div id="ej-sec-modal-content"></div>
 </div>
+</div>
+</div>
+
+<script>
+(function() {
+  const OWNER = "Favilandia";
+  const REPO = "Earthly_Journey";
+  const PREFERRED_CATEGORIES = ["Разделы", "Созвездия", "General"];
+  const SCHEMA_TITLE = "__sections_schema__";
+  const PAGE_SIZE = 12;
+
+  const DEFAULT_SCHEMA = {
+    sections: [
+      {
+        id: "sec_constellations",
+        type: "section",
+        num: "I",
+        title: "Созвездия",
+        desc: "Личные пространства, дневники, сны и свидетельства Звёздных.",
+        span: 2,
+        publicWrite: true,
+        link: "/constellations",
+        folders: []
+      }
+    ]
+  };
+
+  let currentUser = null;
+  let isAdmin = false;
+  let repoId = null;
+  let targetCategoryId = null;
+  let schemaDiscussionId = null;
+  let schema = JSON.parse(JSON.stringify(DEFAULT_SCHEMA));
+  let allDocs = [];
+
+  let activeSectionId = null;
+  let activeFolderId = null;
+  let currentPage = 1;
+
+  function getToken() {
+    return localStorage.getItem("ej_gh_token");
+  }
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function genId(prefix) {
+    return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function renderMarkdown(md) {
+    let html = escapeHtml(md);
+    html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+    html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+    html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+    html = html.replace(/^---$/gim, '<hr>');
+    html = html.replace(/^&gt; (.*$)/gim, '<blockquote>$1</blockquote>');
+    html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+    html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+    html = html.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" style="max-width:100%;border-radius:4px;margin:0.8rem 0;">');
+    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    html = html.replace(/\n\n/g, '</p><p>');
+    html = html.replace(/\n/g, '<br>');
+    return '<p>' + html + '</p>';
+  }
+
+  function parseDocBody(rawBody) {
+    const match = String(rawBody || "").match(/^<!--\s*ej:sec=([^;]*);fld=([^\s>]*)\s*-->\r?\n?/);
+    if (!match) return null;
+    return {
+      sectionId: match[1] || "",
+      folderId: match[2] || "",
+      cleanBody: rawBody.slice(match[0].length)
+    };
+  }
+
+  function packDocBody(sectionId, folderId, cleanBody) {
+    return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""} -->\n${cleanBody}`;
+  }
+
+  async function ghGraphQL(query, variables = {}) {
+    const token = getToken();
+    const res = await fetch("https://api.github.com/graphql", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      body: JSON.stringify({ query, variables })
+    });
+    const json = await res.json();
+    if (json.errors) throw new Error(json.errors[0].message);
+    return json.data;
+  }
+
+  async function initAuth() {
+    const bar = document.getElementById("ej-sec-auth-bar");
+    if (!bar) return;
+
+    const token = getToken();
+    if (!token) {
+      currentUser = null;
+      isAdmin = false;
+      bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
+      return;
+    }
+
+    try {
+      const res = await fetch("https://api.github.com/user", {
+        headers: { "Authorization": "Bearer " + token }
+      });
+      if (!res.ok) throw new Error("Invalid token");
+      currentUser = await res.json();
+      isAdmin = currentUser.login.toLowerCase() === OWNER.toLowerCase();
+      bar.innerHTML = `
+        <div class="ej-user-pill">
+          <img src="${escapeHtml(currentUser.avatar_url)}" alt="" />
+          <span>${escapeHtml(currentUser.login)}</span>
+          <button id="ej-sec-logout" title="Выйти">Выйти</button>
+        </div>
+      `;
+      document.getElementById("ej-sec-logout").onclick = () => {
+        localStorage.removeItem("ej_gh_token");
+        currentUser = null;
+        isAdmin = false;
+        initAuth();
+        renderView();
+      };
+    } catch (e) {
+      localStorage.removeItem("ej_gh_token");
+      currentUser = null;
+      isAdmin = false;
+      bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
+    }
+  }
+
+  async function loadAllData() {
+    const status = document.getElementById("ej-sec-status");
+    try {
+      const token = getToken();
+      let rawItems = [];
+
+      if (token) {
+        let hasNextPage = true;
+        let cursor = null;
+
+        while (hasNextPage) {
+          const data = await ghGraphQL(`
+            query($owner: String!, $repo: String!, $cursor: String) {
+              repository(owner: $owner, name: $repo) {
+                id
+                discussionCategories(first: 20) {
+                  nodes { id name }
+                }
+                discussions(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
+                  pageInfo { hasNextPage endCursor }
+                  nodes {
+                    id
+                    title
+                    body
+                    updatedAt
+                    author { login avatarUrl }
+                  }
+                }
+              }
+            }
+          `, { owner: OWNER, repo: REPO, cursor });
+
+          repoId = data.repository.id;
+          const cats = data.repository.discussionCategories.nodes;
+          for (const pref of PREFERRED_CATEGORIES) {
+            const found = cats.find(c => c.name === pref);
+            if (found) { targetCategoryId = found.id; break; }
+          }
+          if (!targetCategoryId && cats.length > 0) targetCategoryId = cats[0].id;
+
+          const nodes = data.repository.discussions.nodes.map(d => ({
+            id: d.id,
+            title: d.title,
+            body: d.body,
+            updatedAt: d.updatedAt,
+            author: d.author ? d.author.login : "unknown",
+            avatar: d.author ? d.author.avatarUrl : ""
+          }));
+
+          rawItems = rawItems.concat(nodes);
+          hasNextPage = data.repository.discussions.pageInfo.hasNextPage;
+          cursor = data.repository.discussions.pageInfo.endCursor;
+        }
+      } else {
+        let page = 1;
+        let keepFetching = true;
+        while (keepFetching) {
+          const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/discussions?per_page=100&page=${page}`);
+          if (!res.ok) throw new Error("Не удалось загрузить данные");
+          const items = await res.json();
+          const mapped = items.map(d => ({
+            id: d.node_id,
+            title: d.title,
+            body: d.body,
+            updatedAt: d.updated_at,
+            author: d.user ? d.user.login : "unknown",
+            avatar: d.user ? d.user.avatar_url : ""
+          }));
+          rawItems = rawItems.concat(mapped);
+          if (items.length < 100) keepFetching = false;
+          else page++;
+        }
+      }
+
+      schemaDiscussionId = null;
+      allDocs = [];
+
+      rawItems.forEach(item => {
+        if (item.title === SCHEMA_TITLE && item.author.toLowerCase() === OWNER.toLowerCase()) {
+          if (!schemaDiscussionId) {
+            schemaDiscussionId = item.id;
+            try {
+              const parsed = JSON.parse(item.body);
+              if (parsed && Array.isArray(parsed.sections)) {
+                schema = parsed;
+              }
+            } catch (e) {}
+          }
+        } else {
+          const parsedDoc = parseDocBody(item.body);
+          if (parsedDoc) {
+            allDocs.push({
+              id: item.id,
+              title: item.title,
+              body: parsedDoc.cleanBody,
+              sectionId: parsedDoc.sectionId,
+              folderId: parsedDoc.folderId,
+              updatedAt: item.updatedAt,
+              author: item.author,
+              avatar: item.avatar
+            });
+          }
+        }
+      });
+
+      renderView();
+    } catch (err) {
+      if (status) status.textContent = "Ошибка загрузки: " + err.message;
+    }
+  }
+
+  async function saveSchema(newSchema) {
+    const payload = JSON.stringify(newSchema, null, 2);
+    if (schemaDiscussionId) {
+      await ghGraphQL(`
+        mutation($id: ID!, $title: String!, $body: String!) {
+          updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
+            discussion { id }
+          }
+        }
+      `, { id: schemaDiscussionId, title: SCHEMA_TITLE, body: payload });
+    } else {
+      if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
+      const res = await ghGraphQL(`
+        mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
+          createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
+            discussion { id }
+          }
+        }
+      `, { repoId, catId: targetCategoryId, title: SCHEMA_TITLE, body: payload });
+      schemaDiscussionId = res.createDiscussion.discussion.id;
+    }
+    schema = newSchema;
+  }
+
+  function sortDocs(list, mode) {
+    const arr = [...list];
+    arr.sort((a, b) => {
+      if (mode === "date-asc") return new Date(a.updatedAt) - new Date(b.updatedAt);
+      if (mode === "name-asc") return a.title.localeCompare(b.title, "ru", { sensitivity: "base" });
+      if (mode === "name-desc") return b.title.localeCompare(a.title, "ru", { sensitivity: "base" });
+      return new Date(b.updatedAt) - new Date(a.updatedAt);
+    });
+    return arr;
+  }
+
+  function renderPagination(totalItems) {
+    const pagEl = document.getElementById("ej-sec-pagination");
+    if (!pagEl) return;
+
+    const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+    if (totalPages <= 1) {
+      pagEl.style.display = "none";
+      pagEl.innerHTML = "";
+      return;
+    }
+
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+
+    pagEl.style.display = "flex";
+    pagEl.innerHTML = `
+      <button id="ej-sec-prev" class="ej-action-btn" ${currentPage <= 1 ? "disabled" : ""}>← НАЗАД</button>
+      <span class="ej-page-info">Страница ${currentPage} из ${totalPages}</span>
+      <button id="ej-sec-next" class="ej-action-btn" ${currentPage >= totalPages ? "disabled" : ""}>ВПЕРЁД →</button>
+    `;
+
+    const prev = document.getElementById("ej-sec-prev");
+    const next = document.getElementById("ej-sec-next");
+    if (prev && currentPage > 1) {
+      prev.onclick = () => { currentPage--; renderView(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    }
+    if (next && currentPage < totalPages) {
+      next.onclick = () => { currentPage++; renderView(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    }
+  }
+
+  function canWriteToSection(sec) {
+    if (!currentUser || !sec) return false;
+    if (isAdmin) return true;
+    return Boolean(sec.publicWrite);
+  }
+
+  function renderView() {
+    const grid = document.getElementById("ej-sec-grid");
+    const status = document.getElementById("ej-sec-status");
+    const titleEl = document.getElementById("ej-sec-title");
+    const subEl = document.getElementById("ej-sec-subtitle");
+    const navWrap = document.getElementById("ej-sec-nav-wrap");
+    const backParentBtn = document.getElementById("ej-sec-back-parent");
+    const newFolderBtn = document.getElementById("ej-sec-new-folder");
+    const editCurrentBtn = document.getElementById("ej-sec-edit-current");
+    const manageBtn = document.getElementById("ej-sec-manage-btn");
+    const newDocBtn = document.getElementById("ej-sec-new-doc");
+    const sortBox = document.getElementById("ej-sec-sort-box");
+    const sortSelect = document.getElementById("ej-sec-sort");
+    const pagEl = document.getElementById("ej-sec-pagination");
+
+    if (!grid) return;
+
+    const currentSection = activeSectionId
+      ? schema.sections.find(s => s.id === activeSectionId && s.type !== "group")
+      : null;
+
+    if (activeSectionId && !currentSection) {
+      activeSectionId = null;
+      activeFolderId = null;
+    }
+
+    if (!currentSection) {
+      // КОРНЕВОЙ УРОВЕНЬ: СЕТКА РАЗДЕЛОВ
+      if (navWrap) navWrap.style.display = "none";
+      if (sortBox) sortBox.style.display = "none";
+      if (newDocBtn) newDocBtn.style.display = "none";
+      if (pagEl) pagEl.style.display = "none";
+      if (manageBtn) manageBtn.style.display = isAdmin ? "inline-block" : "none";
+      if (titleEl) titleEl.textContent = "Разделы";
+      if (subEl) subEl.textContent = "АРХИВ И ПРОСТРАНСТВА ПУТИ";
+
+      if (status) {
+        status.textContent = schema.sections.length === 0 ? "Разделы пока не созданы." : "";
+      }
+
+      grid.innerHTML = schema.sections.map(item => {
+        if (item.type === "group") {
+          return `
+            <div class="ej-sec-group-header ej-card-wide">
+              <span>${escapeHtml(item.title)}</span>
+            </div>
+          `;
+        }
+        const wideClass = Number(item.span) === 2 ? " ej-card-wide" : "";
+        const badge = item.publicWrite
+          ? `<span class="ej-sec-badge ej-badge-open">Открытый раздел</span>`
+          : `<span class="ej-sec-badge">Только чтение</span>`;
+        const docCount = allDocs.filter(d => d.sectionId === item.id).length;
+        const folderCount = (item.folders || []).length;
+        const metaInfo = item.link
+          ? ""
+          : `<div class="ej-const-meta" style="margin-top:0.55rem;margin-bottom:0;">
+              ${badge}
+              <span>•</span>
+              <span>Папок: ${folderCount}</span>
+              <span>•</span>
+              <span>Записей: ${docCount}</span>
+            </div>`;
+
+        return `
+          <div class="ej-card ej-const-card${wideClass}" data-sec-id="${escapeHtml(item.id)}" data-link="${escapeHtml(item.link || "")}">
+            ${item.num ? `<div class="ej-card-num">${escapeHtml(item.num)}</div>` : ""}
+            <div class="ej-card-body">
+              <div class="ej-card-title">${escapeHtml(item.title)}</div>
+              <div class="ej-card-desc">${escapeHtml(item.desc || "")}</div>
+              ${metaInfo}
+            </div>
+            <div class="ej-card-go">→</div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".ej-const-card").forEach(card => {
+        card.onclick = () => {
+          const link = card.getAttribute("data-link");
+          if (link) {
+            window.location.href = link;
+            return;
+          }
+          activeSectionId = card.getAttribute("data-sec-id");
+          activeFolderId = null;
+          currentPage = 1;
+          renderView();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+
+    } else {
+      // ВНУТРИ РАЗДЕЛА ИЛИ ПОДПАПКИ
+      const folders = currentSection.folders || [];
+      const currentFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
+      if (activeFolderId && !currentFolder) activeFolderId = null;
+
+      const writable = canWriteToSection(currentSection);
+
+      if (navWrap) navWrap.style.display = "flex";
+      if (backParentBtn) backParentBtn.style.display = currentFolder ? "inline-block" : "none";
+      if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
+      if (editCurrentBtn) editCurrentBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
+      if (manageBtn) manageBtn.style.display = "none";
+      if (sortBox) sortBox.style.display = "flex";
+      if (newDocBtn) newDocBtn.style.display = writable ? "inline-flex" : "none";
+
+      if (titleEl) titleEl.textContent = currentFolder ? currentFolder.title : currentSection.title;
+      if (subEl) {
+        const accessLabel = currentSection.publicWrite ? "ПУБЛИЧНЫЙ РАЗДЕЛ" : "ТОЛЬКО ЧТЕНИЕ";
+        subEl.textContent = currentFolder
+          ? `${currentSection.title.toUpperCase()} • ПОДПАПКА`
+          : `${accessLabel}${currentSection.desc ? " • " + currentSection.desc.toUpperCase() : ""}`;
+      }
+
+      const sortMode = sortSelect ? sortSelect.value : "date-desc";
+      const sectionDocs = allDocs.filter(d =>
+        d.sectionId === currentSection.id &&
+        (currentFolder ? d.folderId === currentFolder.id : !d.folderId)
+      );
+      const sortedDocs = sortDocs(sectionDocs, sortMode);
+
+      const visibleFolders = currentFolder ? [] : folders;
+      const totalItems = visibleFolders.length + sortedDocs.length;
+
+      if (status) {
+        status.textContent = totalItems === 0 ? "Здесь пока пусто." : "";
+      }
+
+      renderPagination(sortedDocs.length);
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageDocs = sortedDocs.slice(start, start + PAGE_SIZE);
+
+      const foldersHtml = visibleFolders.map(fld => {
+        const cnt = allDocs.filter(d => d.sectionId === currentSection.id && d.folderId === fld.id).length;
+        return `
+          <div class="ej-card ej-const-card ej-folder-card" data-folder-id="${escapeHtml(fld.id)}">
+            <div class="ej-card-num">❖</div>
+            <div class="ej-card-body">
+              <div class="ej-card-title">${escapeHtml(fld.title)}</div>
+              ${fld.desc ? `<div class="ej-card-desc">${escapeHtml(fld.desc)}</div>` : ""}
+              <div class="ej-const-meta" style="margin-top:0.4rem;margin-bottom:0;">
+                <span>Записей: ${cnt}</span>
+                ${isAdmin ? `<span>•</span><span class="ej-folder-edit-link" data-edit-fld="${escapeHtml(fld.id)}">Изменить</span>` : ""}
+              </div>
+            </div>
+            <div class="ej-card-go">→</div>
+          </div>
+        `;
+      }).join("");
+
+      const docsHtml = pageDocs.map(d => {
+        const snippet = d.body.replace(/[#>*`_\[\]]/g, "").slice(0, 150) + (d.body.length > 150 ? "..." : "");
+        const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
+        return `
+          <div class="ej-card ej-const-card ej-doc-card" data-doc-id="${escapeHtml(d.id)}">
+            <div class="ej-card-body">
+              <div class="ej-const-meta">
+                <span>${escapeHtml(d.author)}</span>
+                <span>•</span>
+                <span>${dateStr}</span>
+              </div>
+              <div class="ej-card-title">${escapeHtml(d.title)}</div>
+              <div class="ej-card-desc">${escapeHtml(snippet)}</div>
+            </div>
+            <div class="ej-card-go">→</div>
+          </div>
+        `;
+      }).join("");
+
+      grid.innerHTML = foldersHtml + docsHtml;
+
+      grid.querySelectorAll(".ej-folder-card").forEach(card => {
+        card.onclick = (e) => {
+          const editBtn = e.target.closest("[data-edit-fld]");
+          if (editBtn && isAdmin) {
+            e.stopPropagation();
+            const fldId = editBtn.getAttribute("data-edit-fld");
+            const fld = folders.find(f => f.id === fldId);
+            if (fld) openFolderModal(currentSection, fld);
+            return;
+          }
+          activeFolderId = card.getAttribute("data-folder-id");
+          currentPage = 1;
+          renderView();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+
+      grid.querySelectorAll(".ej-doc-card").forEach(card => {
+        card.onclick = () => {
+          const doc = allDocs.find(x => x.id === card.getAttribute("data-doc-id"));
+          if (doc) openReader(doc, currentSection);
+        };
+      });
+    }
+  }
+
+  function openModal(html) {
+    const modal = document.getElementById("ej-sec-modal");
+    const content = document.getElementById("ej-sec-modal-content");
+    content.innerHTML = html;
+    modal.style.display = "flex";
+  }
+
+  function closeModal() {
+    const modal = document.getElementById("ej-sec-modal");
+    if (modal) modal.style.display = "none";
+  }
+
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ СЕТКОЙ РАЗДЕЛОВ ===
+  function openManageSectionsModal() {
+    if (!isAdmin) return;
+    let draft = JSON.parse(JSON.stringify(schema.sections));
+
+    function renderList() {
+      const listHtml = draft.map((item, idx) => {
+        if (item.type === "group") {
+          return `
+            <div class="ej-mgr-item ej-mgr-group">
+              <div class="ej-mgr-info">
+                <strong>Заголовок группы: ${escapeHtml(item.title)}</strong>
+              </div>
+              <div class="ej-mgr-btns">
+                <button class="ej-action-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+                <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === draft.length - 1 ? "disabled" : ""}>↓</button>
+                <button class="ej-action-btn" data-act="edit" data-idx="${idx}">✎</button>
+                <button class="ej-action-btn ej-danger" data-act="del" data-idx="${idx}">✕</button>
+              </div>
+            </div>
+          `;
+        }
+        return `
+          <div class="ej-mgr-item">
+            <div class="ej-mgr-info">
+              <div><strong>${item.num ? escapeHtml(item.num) + ". " : ""}${escapeHtml(item.title)}</strong></div>
+              <div style="font-size:0.78rem;color:#9b9890;">
+                ${Number(item.span) === 2 ? "На всю ширину" : "1 колонка"} •
+                ${item.publicWrite ? "Публичное редактирование" : "Только чтение"}
+                ${item.link ? " • Ссылка: " + escapeHtml(item.link) : ""}
+              </div>
+            </div>
+            <div class="ej-mgr-btns">
+              <button class="ej-action-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === draft.length - 1 ? "disabled" : ""}>↓</button>
+              <button class="ej-action-btn" data-act="edit" data-idx="${idx}">✎</button>
+              <button class="ej-action-btn ej-danger" data-act="del" data-idx="${idx}">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      openModal(`
+        <div class="ej-editor">
+          <h2 class="ej-reader-title">Управление разделами и сеткой</h2>
+          <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
+            <button id="ej-mgr-add-sec" class="ej-action-btn">+ Добавить раздел</button>
+            <button id="ej-mgr-add-grp" class="ej-action-btn">+ Добавить заголовок группы</button>
+          </div>
+          <div class="ej-mgr-list">${listHtml || "<p style='color:#9b9890;'>Список пуст.</p>"}</div>
+          <div class="ej-ed-footer" style="margin-top:1.4rem;">
+            <button id="ej-mgr-save-all" class="ej-cta ej-cta-sm">СОХРАНИТЬ СТРУКТУРУ</button>
+            <span id="ej-mgr-msg" style="font-size:0.82rem;color:#b89968;"></span>
+          </div>
+        </div>
+      `);
+
+      document.getElementById("ej-mgr-add-sec").onclick = () => {
+        openSectionForm(null, (newItem) => {
+          draft.push(newItem);
+          renderList();
+        }, renderList);
+      };
+
+      document.getElementById("ej-mgr-add-grp").onclick = () => {
+        const grpTitle = prompt("Название группы разделов:");
+        if (grpTitle && grpTitle.trim()) {
+          draft.push({ id: genId("grp"), type: "group", title: grpTitle.trim() });
+          renderList();
+        }
+      };
+
+      document.querySelectorAll(".ej-mgr-btns button").forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.getAttribute("data-idx"));
+          const act = btn.getAttribute("data-act");
+          if (act === "up" && idx > 0) {
+            [draft[idx - 1], draft[idx]] = [draft[idx], draft[idx - 1]];
+            renderList();
+          } else if (act === "down" && idx < draft.length - 1) {
+            [draft[idx + 1], draft[idx]] = [draft[idx], draft[idx + 1]];
+            renderList();
+          } else if (act === "del") {
+            if (confirm("Удалить этот элемент из сетки?")) {
+              draft.splice(idx, 1);
+              renderList();
+            }
+          } else if (act === "edit") {
+            const target = draft[idx];
+            if (target.type === "group") {
+              const nextTitle = prompt("Новое название группы:", target.title);
+              if (nextTitle && nextTitle.trim()) {
+                target.title = nextTitle.trim();
+                renderList();
+              }
+            } else {
+              openSectionForm(target, (updated) => {
+                draft[idx] = updated;
+                renderList();
+              }, renderList);
+            }
+          }
+        };
+      });
+
+      document.getElementById("ej-mgr-save-all").onclick = async () => {
+        const msg = document.getElementById("ej-mgr-msg");
+        msg.textContent = "Сохранение структуры...";
+        try {
+          await saveSchema({ sections: draft });
+          closeModal();
+          renderView();
+        } catch (e) {
+          msg.textContent = "Ошибка: " + e.message;
+        }
+      };
+    }
+
+    renderList();
+  }
+
+  function openSectionForm(existing, onDone, onCancel) {
+    const item = existing || {
+      id: genId("sec"),
+      type: "section",
+      num: "",
+      title: "",
+      desc: "",
+      span: 1,
+      publicWrite: false,
+      link: "",
+      folders: []
+    };
+
+    openModal(`
+      <div class="ej-editor">
+        <h2 class="ej-reader-title">${existing ? "Редактировать раздел" : "Новый раздел"}</h2>
+        <input type="text" id="ej-sf-num" class="ej-ed-input" placeholder="Номер или символ (например: I, II, ✦ — необязательно)" value="${escapeHtml(item.num || "")}" />
+        <input type="text" id="ej-sf-title" class="ej-ed-input" placeholder="Название раздела" value="${escapeHtml(item.title)}" />
+        <textarea id="ej-sf-desc" class="ej-ed-textarea" style="min-height:110px;" placeholder="Краткое описание раздела">${escapeHtml(item.desc || "")}</textarea>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem;">
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.4rem;">Ширина в сетке</label>
+            <select id="ej-sf-span" class="ej-const-select" style="width:100%;">
+              <option value="1" ${Number(item.span) !== 2 ? "selected" : ""}>Обычная (1 колонка)</option>
+              <option value="2" ${Number(item.span) === 2 ? "selected" : ""}>Широкая (на всю ширину)</option>
+            </select>
+          </div>
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.4rem;">Права доступа</label>
+            <select id="ej-sf-access" class="ej-const-select" style="width:100%;">
+              <option value="readonly" ${!item.publicWrite ? "selected" : ""}>Только чтение (пишет только владелец)</option>
+              <option value="public" ${item.publicWrite ? "selected" : ""}>Публичное редактирование</option>
+            </select>
+          </div>
+        </div>
+        <input type="text" id="ej-sf-link" class="ej-ed-input" placeholder="Внешняя ссылка (оставь пустым для обычного раздела, например /constellations)" value="${escapeHtml(item.link || "")}" />
+        <div class="ej-ed-footer">
+          <button id="ej-sf-ok" class="ej-cta ej-cta-sm">ПРИМЕНИТЬ</button>
+          ${onCancel ? `<button id="ej-sf-cancel" class="ej-action-btn">Отмена</button>` : ""}
+        </div>
+      </div>
+    `);
+
+    if (onCancel) {
+      document.getElementById("ej-sf-cancel").onclick = onCancel;
+    }
+
+    document.getElementById("ej-sf-ok").onclick = () => {
+      const title = document.getElementById("ej-sf-title").value.trim();
+      if (!title) {
+        alert("Укажи название раздела.");
+        return;
+      }
+      onDone({
+        ...item,
+        num: document.getElementById("ej-sf-num").value.trim(),
+        title,
+        desc: document.getElementById("ej-sf-desc").value.trim(),
+        span: Number(document.getElementById("ej-sf-span").value),
+        publicWrite: document.getElementById("ej-sf-access").value === "public",
+        link: document.getElementById("ej-sf-link").value.trim()
+      });
+    };
+  }
+
+  // === МОДАЛЬНОЕ ОКНО: ПОДПАПКИ ===
+  function openFolderModal(section, existingFolder = null) {
+    if (!isAdmin) return;
+    openModal(`
+      <div class="ej-editor">
+        <h2 class="ej-reader-title">${existingFolder ? "Редактировать подпапку" : "Новая подпапка"}</h2>
+        <input type="text" id="ej-fld-title" class="ej-ed-input" placeholder="Название подпапки" value="${existingFolder ? escapeHtml(existingFolder.title) : ""}" />
+        <input type="text" id="ej-fld-desc" class="ej-ed-input" placeholder="Описание (необязательно)" value="${existingFolder ? escapeHtml(existingFolder.desc || "") : ""}" />
+        <div class="ej-ed-footer">
+          <button id="ej-fld-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
+          ${existingFolder ? `<button id="ej-fld-del" class="ej-action-btn ej-danger">Удалить подпапку</button>` : ""}
+          <span id="ej-fld-msg" style="font-size:0.82rem;color:#b89968;"></span>
+        </div>
+      </div>
+    `);
+
+    document.getElementById("ej-fld-save").onclick = async () => {
+      const title = document.getElementById("ej-fld-title").value.trim();
+      const desc = document.getElementById("ej-fld-desc").value.trim();
+      const msg = document.getElementById("ej-fld-msg");
+      if (!title) { msg.textContent = "Введи название."; return; }
+
+      msg.textContent = "Сохранение...";
+      try {
+        const nextSchema = JSON.parse(JSON.stringify(schema));
+        const sec = nextSchema.sections.find(s => s.id === section.id);
+        if (!sec.folders) sec.folders = [];
+        if (existingFolder) {
+          const f = sec.folders.find(x => x.id === existingFolder.id);
+          if (f) { f.title = title; f.desc = desc; }
+        } else {
+          sec.folders.push({ id: genId("fld"), title, desc });
+        }
+        await saveSchema(nextSchema);
+        closeModal();
+        renderView();
+      } catch (e) {
+        msg.textContent = "Ошибка: " + e.message;
+      }
+    };
+
+    if (existingFolder) {
+      document.getElementById("ej-fld-del").onclick = async () => {
+        if (!confirm("Удалить подпапку? (Записи останутся в архиве)")) return;
+        const msg = document.getElementById("ej-fld-msg");
+        msg.textContent = "Удаление...";
+        try {
+          const nextSchema = JSON.parse(JSON.stringify(schema));
+          const sec = nextSchema.sections.find(s => s.id === section.id);
+          sec.folders = (sec.folders || []).filter(f => f.id !== existingFolder.id);
+          await saveSchema(nextSchema);
+          closeModal();
+          renderView();
+        } catch (e) {
+          msg.textContent = "Ошибка: " + e.message;
+        }
+      };
+    }
+  }
+
+  // === ЧТЕНИЕ И РЕДАКТИРОВАНИЕ ДОКУМЕНТОВ ===
+  function openReader(doc, section) {
+    const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
+    const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
+
+    openModal(`
+      <div class="ej-reader">
+        <div class="ej-const-meta">
+          ${doc.avatar ? `<img src="${escapeHtml(doc.avatar)}" alt="" />` : ""}
+          <span>Автор: <strong>${escapeHtml(doc.author)}</strong></span>
+          <span>•</span>
+          <span>Обновлено: ${dateStr}</span>
+        </div>
+        <h2 class="ej-reader-title">${escapeHtml(doc.title)}</h2>
+        ${canModify ? `
+          <div class="ej-owner-actions">
+            <button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать</button>
+            <button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button>
+          </div>
+        ` : ""}
+        <div class="ej-reader-body">${renderMarkdown(doc.body)}</div>
+      </div>
+    `);
+
+    if (canModify) {
+      document.getElementById("ej-sec-doc-edit").onclick = () => openDocEditor(doc);
+      document.getElementById("ej-sec-doc-del").onclick = async () => {
+        if (!confirm("Удалить эту запись безвозвратно?")) return;
+        try {
+          await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+          closeModal();
+          await loadAllData();
+        } catch (e) {
+          alert("Ошибка удаления: " + e.message);
+        }
+      };
+    }
+  }
+
+  function openDocEditor(existing = null) {
+    openModal(`
+      <div class="ej-editor">
+        <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новая запись"}</h2>
+        <input type="text" id="ej-sdoc-title" class="ej-ed-input" placeholder="Заголовок записи" value="${existing ? escapeHtml(existing.title) : ""}" />
+        <textarea id="ej-sdoc-body" class="ej-ed-textarea" placeholder="Текст документа... Поддерживается Markdown (**жирный**, *курсив*, ## заголовки, > цитаты, ссылки).">${existing ? escapeHtml(existing.body) : ""}</textarea>
+        <div class="ej-ed-footer">
+          <button id="ej-sdoc-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
+          <span id="ej-sdoc-msg" style="font-size:0.82rem;color:#b89968;"></span>
+        </div>
+      </div>
+    `);
+
+    document.getElementById("ej-sdoc-save").onclick = async () => {
+      const title = document.getElementById("ej-sdoc-title").value.trim();
+      const rawText = document.getElementById("ej-sdoc-body").value.trim();
+      const msg = document.getElementById("ej-sdoc-msg");
+
+      if (!title || !rawText) {
+        msg.textContent = "Заполни заголовок и текст.";
+        return;
+      }
+      if (title === SCHEMA_TITLE) {
+        msg.textContent = "Этот заголовок зарезервирован.";
+        return;
+      }
+
+      msg.textContent = "Сохранение...";
+      try {
+        const secId = existing ? existing.sectionId : activeSectionId;
+        const fldId = existing ? existing.folderId : activeFolderId;
+        const packedBody = packDocBody(secId, fldId, rawText);
+
+        if (existing) {
+          await ghGraphQL(`
+            mutation($id: ID!, $title: String!, $body: String!) {
+              updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
+                discussion { id }
+              }
+            }
+          `, { id: existing.id, title, body: packedBody });
+        } else {
+          if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
+          await ghGraphQL(`
+            mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
+              createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
+                discussion { id }
+              }
+            }
+          `, { repoId, catId: targetCategoryId, title, body: packedBody });
+        }
+        closeModal();
+        currentPage = 1;
+        await loadAllData();
+      } catch (e) {
+        msg.textContent = "Ошибка: " + e.message;
+      }
+    };
+  }
+
+  async function boot() {
+    if (!document.getElementById("ej-sec-grid")) return;
+
+    activeSectionId = null;
+    activeFolderId = null;
+    currentPage = 1;
+
+    document.getElementById("ej-sec-back-root").onclick = () => {
+      activeSectionId = null;
+      activeFolderId = null;
+      currentPage = 1;
+      renderView();
+    };
+    document.getElementById("ej-sec-back-parent").onclick = () => {
+      activeFolderId = null;
+      currentPage = 1;
+      renderView();
+    };
+    document.getElementById("ej-sec-manage-btn").onclick = openManageSectionsModal;
+    document.getElementById("ej-sec-new-folder").onclick = () => {
+      const sec = schema.sections.find(s => s.id === activeSectionId);
+      if (sec) openFolderModal(sec, null);
+    };
+    document.getElementById("ej-sec-edit-current").onclick = () => {
+      const idx = schema.sections.findIndex(s => s.id === activeSectionId);
+      if (idx === -1) return;
+      openSectionForm(schema.sections[idx], async (updated) => {
+        const nextSchema = JSON.parse(JSON.stringify(schema));
+        nextSchema.sections[idx] = updated;
+        await saveSchema(nextSchema);
+        closeModal();
+        renderView();
+      }, closeModal);
+    };
+    document.getElementById("ej-sec-new-doc").onclick = () => openDocEditor(null);
+    document.getElementById("ej-sec-sort").onchange = () => { currentPage = 1; renderView(); };
+    document.getElementById("ej-sec-modal-close").onclick = closeModal;
+    document.getElementById("ej-sec-modal").onclick = (e) => {
+      if (e.target.id === "ej-sec-modal") closeModal();
+    };
+
+    await initAuth();
+    await loadAllData();
+  }
+
+  document.addEventListener("nav", boot);
+  if (document.readyState !== "loading") boot();
+  else document.addEventListener("DOMContentLoaded", boot);
+})();
+</script>
