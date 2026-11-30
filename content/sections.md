@@ -58,6 +58,14 @@ unlisted: true
 </div>
 <div class="ej-card-go">→</div>
 </a>
+<a href="/constellations" class="ej-card ej-card-wide">
+<div class="ej-card-num">V</div>
+<div class="ej-card-body">
+<div class="ej-card-title">Созвездия</div>
+<div class="ej-card-desc">Свободные личные пространства Звёздных: дневники, сны, воспоминания, истории и посылы будущим воплощениям.</div>
+</div>
+<div class="ej-card-go">→</div>
+</a>
 </div>
 <div class="ej-sections-note">Внутри любого раздела доступны полнотекстовый поиск (<code>Ctrl + K</code>), древовидный проводник и интерактивный граф связей.</div>
 </main>
