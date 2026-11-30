@@ -773,3 +773,57 @@ body[data-slug="constellations"]::after {
     padding: 1.6rem 1.2rem;
   }
 }
+
+/* === Группировка по авторам в Созвездиях === */
+.ej-author-back-wrap {
+  margin-bottom: 1.2rem;
+}
+
+.ej-header-avatar {
+  margin-bottom: 0.9rem;
+}
+
+.ej-header-avatar img {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 175, 106, 0.6);
+  box-shadow: 0 0 20px rgba(212, 175, 106, 0.25);
+}
+
+.ej-author-head {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-bottom: 0.9rem;
+}
+
+.ej-author-ava {
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  border: 1px solid rgba(212, 175, 106, 0.45);
+}
+
+.ej-author-list {
+  list-style: none !important;
+  padding: 0 !important;
+  margin: 0 !important;
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ej-author-list li {
+  font-size: 0.85rem;
+  color: #dcd8ce;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ej-author-more {
+  margin-top: 0.45rem;
+  font-size: 0.78rem;
+  color: #b89968;
+}

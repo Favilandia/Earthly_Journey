@@ -9,13 +9,17 @@ unlisted: true
 <div id="ej-auth-bar" class="ej-auth-bar"></div>
 </div>
 <main class="ej-const-wrap">
-<div class="ej-small-star">✦</div>
+<div id="ej-author-back-wrap" class="ej-author-back-wrap" style="display:none;">
+<button id="ej-back-to-authors" class="ej-action-btn">← ВСЕ СОЗВЕЗДИЯ</button>
+</div>
+<div id="ej-header-avatar" class="ej-header-avatar" style="display:none;"></div>
+<div id="ej-header-star" class="ej-small-star">✦</div>
 <div class="ej-title-wrap">
 <span class="ej-line"></span>
-<h1 class="ej-title ej-title-sm">Созвездия</h1>
+<h1 id="ej-page-title" class="ej-title ej-title-sm">Созвездия</h1>
 <span class="ej-line"></span>
 </div>
-<div class="ej-subtitle">ЛИЧНЫЕ ХРОНИКИ И СВИДЕТЕЛЬСТВА ЗВЁЗДНЫХ</div>
+<div id="ej-page-subtitle" class="ej-subtitle">ЛИЧНЫЕ ХРОНИКИ И СВИДЕТЕЛЬСТВА ЗВЁЗДНЫХ</div>
 <div id="ej-const-toolbar" class="ej-const-toolbar">
 <input type="text" id="ej-const-search" class="ej-const-search" placeholder="Поиск по авторам, названиям и текстам..." />
 <button id="ej-btn-new" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
@@ -41,6 +45,7 @@ unlisted: true
   let allDiscussions = [];
   let repoId = null;
   let categoryId = null;
+  let selectedAuthor = null;
 
   function getToken() {
     return localStorage.getItem("ej_gh_token");
@@ -52,6 +57,14 @@ unlisted: true
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function pluralizeEntries(n) {
+    const mod10 = n % 10;
+    const mod100 = n % 100;
+    if (mod10 === 1 && mod100 !== 11) return n + " запись";
+    if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return n + " записи";
+    return n + " записей";
   }
 
   function renderMarkdown(md) {
@@ -116,7 +129,7 @@ unlisted: true
         localStorage.removeItem("ej_gh_token");
         currentUser = null;
         initAuth();
-        renderGrid();
+        renderView();
       };
     } catch (e) {
       localStorage.removeItem("ej_gh_token");
@@ -182,55 +195,160 @@ unlisted: true
           }));
       }
 
-      if (status) {
-        status.textContent = allDiscussions.length === 0
-          ? "Пока здесь тихо. Стань первым, кто зажжёт своё созвездие."
-          : "";
-      }
-      renderGrid();
+      renderView();
     } catch (err) {
       if (status) status.textContent = "Ошибка загрузки: " + err.message;
     }
   }
 
-  function renderGrid() {
-    const grid = document.getElementById("ej-const-grid");
-    const searchInput = document.getElementById("ej-const-search");
-    if (!grid) return;
-
-    const q = (searchInput ? searchInput.value : "").toLowerCase().trim();
-    const filtered = allDiscussions.filter(d =>
-      d.title.toLowerCase().includes(q) ||
-      d.author.toLowerCase().includes(q) ||
-      d.body.toLowerCase().includes(q)
-    );
-
-    grid.innerHTML = filtered.map(d => {
-      const snippet = d.body.replace(/[#>*`_\[\]]/g, "").slice(0, 140) + (d.body.length > 140 ? "..." : "");
-      const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
-      return `
-        <div class="ej-card ej-const-card" data-id="${escapeHtml(d.id)}">
-          <div class="ej-card-body">
-            <div class="ej-const-meta">
-              ${d.avatar ? `<img src="${escapeHtml(d.avatar)}" alt="" />` : ""}
-              <span>${escapeHtml(d.author)}</span>
-              <span>•</span>
-              <span>${dateStr}</span>
-            </div>
-            <div class="ej-card-title">${escapeHtml(d.title)}</div>
-            <div class="ej-card-desc">${escapeHtml(snippet)}</div>
-          </div>
-          <div class="ej-card-go">→</div>
-        </div>
-      `;
-    }).join("");
-
-    grid.querySelectorAll(".ej-const-card").forEach(card => {
-      card.onclick = () => {
-        const item = allDiscussions.find(x => x.id === card.getAttribute("data-id"));
-        if (item) openReader(item);
-      };
+  function groupByAuthor(items) {
+    const map = new Map();
+    items.forEach(item => {
+      const key = item.author.toLowerCase();
+      if (!map.has(key)) {
+        map.set(key, {
+          author: item.author,
+          avatar: item.avatar,
+          latestAt: item.updatedAt,
+          posts: []
+        });
+      }
+      const group = map.get(key);
+      group.posts.push(item);
+      if (new Date(item.updatedAt) > new Date(group.latestAt)) {
+        group.latestAt = item.updatedAt;
+      }
     });
+    return Array.from(map.values()).sort((a, b) => new Date(b.latestAt) - new Date(a.latestAt));
+  }
+
+  function renderView() {
+    const grid = document.getElementById("ej-const-grid");
+    const status = document.getElementById("ej-const-status");
+    const searchInput = document.getElementById("ej-const-search");
+    const titleEl = document.getElementById("ej-page-title");
+    const subEl = document.getElementById("ej-page-subtitle");
+    const backWrap = document.getElementById("ej-author-back-wrap");
+    const avatarWrap = document.getElementById("ej-header-avatar");
+    const starWrap = document.getElementById("ej-header-star");
+    const btnNew = document.getElementById("ej-btn-new");
+
+    if (!grid) return;
+    const q = (searchInput ? searchInput.value : "").toLowerCase().trim();
+
+    if (!selectedAuthor) {
+      // Режим 1: Список всех авторов (Созвездий)
+      if (backWrap) backWrap.style.display = "none";
+      if (avatarWrap) avatarWrap.style.display = "none";
+      if (starWrap) starWrap.style.display = "block";
+      if (titleEl) titleEl.textContent = "Созвездия";
+      if (subEl) subEl.textContent = "ЛИЧНЫЕ ХРОНИКИ И СВИДЕТЕЛЬСТВА ЗВЁЗДНЫХ";
+      if (searchInput) searchInput.placeholder = "Поиск по авторам, названиям и текстам...";
+      if (btnNew && currentUser) btnNew.style.display = "inline-flex";
+
+      const filteredPosts = allDiscussions.filter(d =>
+        d.title.toLowerCase().includes(q) ||
+        d.author.toLowerCase().includes(q) ||
+        d.body.toLowerCase().includes(q)
+      );
+      const groups = groupByAuthor(filteredPosts);
+
+      if (status) {
+        status.textContent = allDiscussions.length === 0
+          ? "Пока здесь тихо. Стань первым, кто зажжёт своё созвездие."
+          : (groups.length === 0 ? "Ничего не найдено." : "");
+      }
+
+      grid.innerHTML = groups.map(g => {
+        const dateStr = new Date(g.latestAt).toLocaleDateString("ru-RU");
+        const previewTitles = g.posts.slice(0, 3).map(p => `<li>✦ ${escapeHtml(p.title)}</li>`).join("");
+        const moreCount = g.posts.length > 3 ? `<div class="ej-author-more">+ ещё ${g.posts.length - 3}</div>` : "";
+        return `
+          <div class="ej-card ej-const-card ej-author-card" data-author="${escapeHtml(g.author)}">
+            <div class="ej-card-body">
+              <div class="ej-author-head">
+                ${g.avatar ? `<img class="ej-author-ava" src="${escapeHtml(g.avatar)}" alt="" />` : ""}
+                <div>
+                  <div class="ej-card-title" style="margin-bottom:0.1rem;">${escapeHtml(g.author)}</div>
+                  <div class="ej-const-meta" style="margin-bottom:0;">
+                    <span>${pluralizeEntries(g.posts.length)}</span>
+                    <span>•</span>
+                    <span>обновлено ${dateStr}</span>
+                  </div>
+                </div>
+              </div>
+              <ul class="ej-author-list">${previewTitles}</ul>
+              ${moreCount}
+            </div>
+            <div class="ej-card-go">→</div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".ej-author-card").forEach(card => {
+        card.onclick = () => {
+          selectedAuthor = card.getAttribute("data-author");
+          if (searchInput) searchInput.value = "";
+          renderView();
+          window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+      });
+
+    } else {
+      // Режим 2: Личное пространство выбранного автора
+      const authorPosts = allDiscussions.filter(d => d.author.toLowerCase() === selectedAuthor.toLowerCase());
+      const authorAvatar = authorPosts.length > 0 ? authorPosts[0].avatar : (currentUser && currentUser.login.toLowerCase() === selectedAuthor.toLowerCase() ? currentUser.avatar_url : "");
+      const isOwnSpace = currentUser && currentUser.login.toLowerCase() === selectedAuthor.toLowerCase();
+
+      if (backWrap) backWrap.style.display = "block";
+      if (starWrap) starWrap.style.display = "none";
+      if (avatarWrap) {
+        avatarWrap.style.display = authorAvatar ? "block" : "none";
+        avatarWrap.innerHTML = authorAvatar ? `<img src="${escapeHtml(authorAvatar)}" alt="" />` : "";
+      }
+      if (titleEl) titleEl.textContent = selectedAuthor;
+      if (subEl) subEl.textContent = "ЛИЧНОЕ СОЗВЕЗДИЕ • " + pluralizeEntries(authorPosts.length).toUpperCase();
+      if (searchInput) searchInput.placeholder = "Поиск внутри созвездия " + selectedAuthor + "...";
+
+      if (btnNew) {
+        btnNew.style.display = isOwnSpace ? "inline-flex" : "none";
+      }
+
+      const filtered = authorPosts.filter(d =>
+        d.title.toLowerCase().includes(q) ||
+        d.body.toLowerCase().includes(q)
+      );
+
+      if (status) {
+        status.textContent = filtered.length === 0
+          ? "В этом созвездии пока нет записей."
+          : "";
+      }
+
+      grid.innerHTML = filtered.map(d => {
+        const snippet = d.body.replace(/[#>*`_\[\]]/g, "").slice(0, 150) + (d.body.length > 150 ? "..." : "");
+        const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
+        return `
+          <div class="ej-card ej-const-card" data-id="${escapeHtml(d.id)}">
+            <div class="ej-card-body">
+              <div class="ej-const-meta">
+                <span>${dateStr}</span>
+              </div>
+              <div class="ej-card-title">${escapeHtml(d.title)}</div>
+              <div class="ej-card-desc">${escapeHtml(snippet)}</div>
+            </div>
+            <div class="ej-card-go">→</div>
+          </div>
+        `;
+      }).join("");
+
+      grid.querySelectorAll(".ej-const-card").forEach(card => {
+        card.onclick = () => {
+          const item = allDiscussions.find(x => x.id === card.getAttribute("data-id"));
+          if (item) openReader(item);
+        };
+      });
+    }
   }
 
   function openModal(html) {
@@ -285,8 +403,8 @@ unlisted: true
   function openEditor(existing = null) {
     openModal(`
       <div class="ej-editor">
-        <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новое созвездие"}</h2>
-        <input type="text" id="ej-ed-title" class="ej-ed-input" placeholder="Заголовок (имя, тема или название хроники)" value="${existing ? escapeHtml(existing.title) : ""}" />
+        <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новая запись в созвездие"}</h2>
+        <input type="text" id="ej-ed-title" class="ej-ed-input" placeholder="Заголовок (тема, дата дневника или название)" value="${existing ? escapeHtml(existing.title) : ""}" />
         <textarea id="ej-ed-body" class="ej-ed-textarea" placeholder="Свободное пространство: воспоминания, дневники, сны, посылы, размышления... Поддерживается Markdown (**жирный**, *курсив*, ## заголовки, > цитаты, ссылки).">${existing ? escapeHtml(existing.body) : ""}</textarea>
         <div class="ej-ed-footer">
           <button id="ej-ed-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ В АРХИВ</button>
@@ -324,6 +442,9 @@ unlisted: true
               }
             }
           `, { repoId, catId: categoryId, title, body });
+          if (currentUser) {
+            selectedAuthor = currentUser.login;
+          }
         }
         closeModal();
         await loadDiscussions();
@@ -339,11 +460,18 @@ unlisted: true
     const closeBtn = document.getElementById("ej-modal-close");
     const searchInput = document.getElementById("ej-const-search");
     const modal = document.getElementById("ej-modal");
+    const backBtn = document.getElementById("ej-back-to-authors");
 
+    selectedAuthor = null;
     if (btnNew) btnNew.onclick = () => openEditor(null);
     if (closeBtn) closeBtn.onclick = closeModal;
     if (modal) modal.onclick = (e) => { if (e.target === modal) closeModal(); };
-    if (searchInput) searchInput.oninput = renderGrid;
+    if (searchInput) searchInput.oninput = renderView;
+    if (backBtn) backBtn.onclick = () => {
+      selectedAuthor = null;
+      if (searchInput) searchInput.value = "";
+      renderView();
+    };
 
     await initAuth();
     await loadDiscussions();
