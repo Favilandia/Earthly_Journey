@@ -508,19 +508,32 @@ body[data-slug="constellations"]::after {
 }
 
 .ej-constellations-page {
-  padding-top: 4.5rem;
+  padding-top: 5.5rem;
   justify-content: flex-start;
+}
+
+.ej-topbar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1.4rem 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  z-index: 20;
+}
+
+.ej-topbar .ej-back-link,
+.ej-topbar .ej-auth-bar {
+  position: static !important;
 }
 
 .ej-card-wide {
   grid-column: 1 / -1;
-}
-
-.ej-auth-bar {
-  position: fixed;
-  top: 1.4rem;
-  right: 1.8rem;
-  z-index: 20;
 }
 
 .ej-auth-btn {
@@ -533,6 +546,7 @@ body[data-slug="constellations"]::after {
   font-size: 0.7rem;
   letter-spacing: 0.2em;
   text-decoration: none !important;
+  white-space: nowrap;
   transition: all 0.2s;
 }
 
@@ -748,6 +762,9 @@ body[data-slug="constellations"]::after {
 }
 
 @media (max-width: 640px) {
+  .ej-topbar {
+    padding: 1rem 1.2rem;
+  }
   .ej-const-toolbar {
     flex-direction: column;
     align-items: stretch;

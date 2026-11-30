@@ -4,8 +4,10 @@ unlisted: true
 ---
 
 <div class="ej-hero ej-constellations-page">
+<div class="ej-topbar">
 <a href="/sections" class="ej-back-link">← К РАЗДЕЛАМ</a>
 <div id="ej-auth-bar" class="ej-auth-bar"></div>
+</div>
 <main class="ej-const-wrap">
 <div class="ej-small-star">✦</div>
 <div class="ej-title-wrap">
