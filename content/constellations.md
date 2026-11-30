@@ -11,6 +11,7 @@ unlisted: true
 <main class="ej-const-wrap">
 <div id="ej-author-back-wrap" class="ej-author-back-wrap" style="display:none;">
 <button id="ej-back-to-authors" class="ej-action-btn">← ВСЕ СОЗВЕЗДИЯ</button>
+<button id="ej-rename-const" class="ej-action-btn" style="display:none;">✎ ПЕРЕИМЕНОВАТЬ</button>
 </div>
 <div id="ej-header-avatar" class="ej-header-avatar" style="display:none;"></div>
 <div id="ej-header-star" class="ej-small-star">✦</div>
@@ -21,11 +22,20 @@ unlisted: true
 </div>
 <div id="ej-page-subtitle" class="ej-subtitle">ЛИЧНЫЕ ХРОНИКИ И СВИДЕТЕЛЬСТВА ЗВЁЗДНЫХ</div>
 <div id="ej-const-toolbar" class="ej-const-toolbar">
-<input type="text" id="ej-const-search" class="ej-const-search" placeholder="Поиск по авторам, названиям и текстам..." />
+<div class="ej-sort-box">
+<label for="ej-const-sort" class="ej-sort-label">Сортировка:</label>
+<select id="ej-const-sort" class="ej-const-select">
+<option value="date-desc">Сначала новые</option>
+<option value="date-asc">Сначала старые</option>
+<option value="name-asc">По названию (А → Я)</option>
+<option value="name-desc">По названию (Я → А)</option>
+</select>
+</div>
 <button id="ej-btn-new" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
 </div>
 <div id="ej-const-status" class="ej-const-status">Загрузка созвездий...</div>
 <div id="ej-const-grid" class="ej-grid"></div>
+<div id="ej-pagination" class="ej-pagination" style="display:none;"></div>
 </main>
 <div id="ej-modal" class="ej-modal" style="display:none;">
 <div class="ej-modal-box">
@@ -40,12 +50,16 @@ unlisted: true
   const OWNER = "Favilandia";
   const REPO = "Earthly_Journey";
   const CATEGORY_NAME = "Созвездия";
+  const META_TITLE = "__constellation_meta__";
+  const PAGE_SIZE = 12;
 
   let currentUser = null;
   let allDiscussions = [];
+  let metaByAuthor = new Map();
   let repoId = null;
   let categoryId = null;
   let selectedAuthor = null;
+  let currentPage = 1;
 
   function getToken() {
     return localStorage.getItem("ej_gh_token");
@@ -57,6 +71,11 @@ unlisted: true
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
+  }
+
+  function getDisplayName(login) {
+    const meta = metaByAuthor.get(String(login || "").toLowerCase());
+    return (meta && meta.name) ? meta.name : login;
   }
 
   function pluralizeEntries(n) {
@@ -142,63 +161,124 @@ unlisted: true
     const status = document.getElementById("ej-const-status");
     try {
       const token = getToken();
+      let rawItems = [];
+
       if (token) {
-        const data = await ghGraphQL(`
-          query($owner: String!, $repo: String!) {
-            repository(owner: $owner, name: $repo) {
-              id
-              discussionCategories(first: 20) {
-                nodes { id name }
-              }
-              discussions(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
-                nodes {
-                  id
-                  number
-                  title
-                  body
-                  updatedAt
-                  category { name }
-                  author { login avatarUrl }
+        let hasNextPage = true;
+        let cursor = null;
+
+        while (hasNextPage) {
+          const data = await ghGraphQL(`
+            query($owner: String!, $repo: String!, $cursor: String) {
+              repository(owner: $owner, name: $repo) {
+                id
+                discussionCategories(first: 20) {
+                  nodes { id name }
+                }
+                discussions(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
+                  pageInfo {
+                    hasNextPage
+                    endCursor
+                  }
+                  nodes {
+                    id
+                    title
+                    body
+                    updatedAt
+                    category { name }
+                    author { login avatarUrl }
+                  }
                 }
               }
             }
-          }
-        `, { owner: OWNER, repo: REPO });
+          `, { owner: OWNER, repo: REPO, cursor });
 
-        repoId = data.repository.id;
-        const cat = data.repository.discussionCategories.nodes.find(c => c.name === CATEGORY_NAME);
-        if (cat) categoryId = cat.id;
+          repoId = data.repository.id;
+          const cat = data.repository.discussionCategories.nodes.find(c => c.name === CATEGORY_NAME);
+          if (cat) categoryId = cat.id;
 
-        allDiscussions = data.repository.discussions.nodes
-          .filter(d => d.category && d.category.name === CATEGORY_NAME)
-          .map(d => ({
-            id: d.id,
-            title: d.title,
-            body: d.body,
-            updatedAt: d.updatedAt,
-            author: d.author ? d.author.login : "unknown",
-            avatar: d.author ? d.author.avatarUrl : ""
-          }));
+          const pageNodes = data.repository.discussions.nodes
+            .filter(d => d.category && d.category.name === CATEGORY_NAME)
+            .map(d => ({
+              id: d.id,
+              title: d.title,
+              body: d.body,
+              updatedAt: d.updatedAt,
+              author: d.author ? d.author.login : "unknown",
+              avatar: d.author ? d.author.avatarUrl : ""
+            }));
+
+          rawItems = rawItems.concat(pageNodes);
+          hasNextPage = data.repository.discussions.pageInfo.hasNextPage;
+          cursor = data.repository.discussions.pageInfo.endCursor;
+        }
       } else {
-        const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/discussions?per_page=100`);
-        if (!res.ok) throw new Error("Не удалось загрузить архив");
-        const items = await res.json();
-        allDiscussions = items
-          .filter(d => d.category && d.category.name === CATEGORY_NAME)
-          .map(d => ({
-            id: d.node_id,
-            title: d.title,
-            body: d.body,
-            updatedAt: d.updated_at,
-            author: d.user ? d.user.login : "unknown",
-            avatar: d.user ? d.user.avatar_url : ""
-          }));
+        let page = 1;
+        let keepFetching = true;
+
+        while (keepFetching) {
+          const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/discussions?per_page=100&page=${page}`);
+          if (!res.ok) throw new Error("Не удалось загрузить архив");
+          const items = await res.json();
+
+          const mapped = items
+            .filter(d => d.category && d.category.name === CATEGORY_NAME)
+            .map(d => ({
+              id: d.node_id,
+              title: d.title,
+              body: d.body,
+              updatedAt: d.updated_at,
+              author: d.user ? d.user.login : "unknown",
+              avatar: d.user ? d.user.avatar_url : ""
+            }));
+
+          rawItems = rawItems.concat(mapped);
+          if (items.length < 100) {
+            keepFetching = false;
+          } else {
+            page++;
+          }
+        }
       }
+
+      metaByAuthor = new Map();
+      allDiscussions = [];
+
+      rawItems.forEach(item => {
+        if (item.title === META_TITLE) {
+          const key = item.author.toLowerCase();
+          if (!metaByAuthor.has(key)) {
+            metaByAuthor.set(key, {
+              id: item.id,
+              name: item.body.trim()
+            });
+          }
+        } else {
+          allDiscussions.push(item);
+        }
+      });
 
       renderView();
     } catch (err) {
       if (status) status.textContent = "Ошибка загрузки: " + err.message;
     }
+  }
+
+  function sortItems(list, mode, getNameFn, getDateFn) {
+    const arr = [...list];
+    arr.sort((a, b) => {
+      if (mode === "date-asc") {
+        return new Date(getDateFn(a)) - new Date(getDateFn(b));
+      }
+      if (mode === "name-asc") {
+        return getNameFn(a).localeCompare(getNameFn(b), "ru", { sensitivity: "base" });
+      }
+      if (mode === "name-desc") {
+        return getNameFn(b).localeCompare(getNameFn(a), "ru", { sensitivity: "base" });
+      }
+      return new Date(getDateFn(b)) - new Date(getDateFn(a));
+    });
+    return arr;
   }
 
   function groupByAuthor(items) {
@@ -208,6 +288,7 @@ unlisted: true
       if (!map.has(key)) {
         map.set(key, {
           author: item.author,
+          displayName: getDisplayName(item.author),
           avatar: item.avatar,
           latestAt: item.updatedAt,
           posts: []
@@ -219,58 +300,101 @@ unlisted: true
         group.latestAt = item.updatedAt;
       }
     });
-    return Array.from(map.values()).sort((a, b) => new Date(b.latestAt) - new Date(a.latestAt));
+    return Array.from(map.values());
+  }
+
+  function renderPagination(totalItems) {
+    const pagEl = document.getElementById("ej-pagination");
+    if (!pagEl) return;
+
+    const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+    if (totalPages <= 1) {
+      pagEl.style.display = "none";
+      pagEl.innerHTML = "";
+      return;
+    }
+
+    if (currentPage > totalPages) currentPage = totalPages;
+    if (currentPage < 1) currentPage = 1;
+
+    pagEl.style.display = "flex";
+    pagEl.innerHTML = `
+      <button id="ej-page-prev" class="ej-action-btn" ${currentPage <= 1 ? "disabled" : ""}>← НАЗАД</button>
+      <span class="ej-page-info">Страница ${currentPage} из ${totalPages}</span>
+      <button id="ej-page-next" class="ej-action-btn" ${currentPage >= totalPages ? "disabled" : ""}>ВПЕРЁД →</button>
+    `;
+
+    const prevBtn = document.getElementById("ej-page-prev");
+    const nextBtn = document.getElementById("ej-page-next");
+
+    if (prevBtn && currentPage > 1) {
+      prevBtn.onclick = () => {
+        currentPage--;
+        renderView();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    }
+    if (nextBtn && currentPage < totalPages) {
+      nextBtn.onclick = () => {
+        currentPage++;
+        renderView();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      };
+    }
   }
 
   function renderView() {
     const grid = document.getElementById("ej-const-grid");
     const status = document.getElementById("ej-const-status");
-    const searchInput = document.getElementById("ej-const-search");
+    const sortSelect = document.getElementById("ej-const-sort");
     const titleEl = document.getElementById("ej-page-title");
     const subEl = document.getElementById("ej-page-subtitle");
     const backWrap = document.getElementById("ej-author-back-wrap");
+    const renameBtn = document.getElementById("ej-rename-const");
     const avatarWrap = document.getElementById("ej-header-avatar");
     const starWrap = document.getElementById("ej-header-star");
     const btnNew = document.getElementById("ej-btn-new");
 
     if (!grid) return;
-    const q = (searchInput ? searchInput.value : "").toLowerCase().trim();
+    const sortMode = sortSelect ? sortSelect.value : "date-desc";
 
     if (!selectedAuthor) {
-      // Режим 1: Список всех авторов (Созвездий)
       if (backWrap) backWrap.style.display = "none";
+      if (renameBtn) renameBtn.style.display = "none";
       if (avatarWrap) avatarWrap.style.display = "none";
       if (starWrap) starWrap.style.display = "block";
       if (titleEl) titleEl.textContent = "Созвездия";
       if (subEl) subEl.textContent = "ЛИЧНЫЕ ХРОНИКИ И СВИДЕТЕЛЬСТВА ЗВЁЗДНЫХ";
-      if (searchInput) searchInput.placeholder = "Поиск по авторам, названиям и текстам...";
       if (btnNew && currentUser) btnNew.style.display = "inline-flex";
 
-      const filteredPosts = allDiscussions.filter(d =>
-        d.title.toLowerCase().includes(q) ||
-        d.author.toLowerCase().includes(q) ||
-        d.body.toLowerCase().includes(q)
-      );
-      const groups = groupByAuthor(filteredPosts);
+      const rawGroups = groupByAuthor(allDiscussions);
+      const sortedGroups = sortItems(rawGroups, sortMode, g => g.displayName, g => g.latestAt);
 
       if (status) {
         status.textContent = allDiscussions.length === 0
           ? "Пока здесь тихо. Стань первым, кто зажжёт своё созвездие."
-          : (groups.length === 0 ? "Ничего не найдено." : "");
+          : "";
       }
 
-      grid.innerHTML = groups.map(g => {
+      renderPagination(sortedGroups.length);
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pageGroups = sortedGroups.slice(start, start + PAGE_SIZE);
+
+      grid.innerHTML = pageGroups.map(g => {
         const dateStr = new Date(g.latestAt).toLocaleDateString("ru-RU");
-        const previewTitles = g.posts.slice(0, 3).map(p => `<li>✦ ${escapeHtml(p.title)}</li>`).join("");
+        const freshPosts = sortItems(g.posts, "date-desc", p => p.title, p => p.updatedAt);
+        const previewTitles = freshPosts.slice(0, 3).map(p => `<li>✦ ${escapeHtml(p.title)}</li>`).join("");
         const moreCount = g.posts.length > 3 ? `<div class="ej-author-more">+ ещё ${g.posts.length - 3}</div>` : "";
+        const handleTag = g.displayName !== g.author ? `<span>@${escapeHtml(g.author)}</span><span>•</span>` : "";
         return `
           <div class="ej-card ej-const-card ej-author-card" data-author="${escapeHtml(g.author)}">
             <div class="ej-card-body">
               <div class="ej-author-head">
                 ${g.avatar ? `<img class="ej-author-ava" src="${escapeHtml(g.avatar)}" alt="" />` : ""}
                 <div>
-                  <div class="ej-card-title" style="margin-bottom:0.1rem;">${escapeHtml(g.author)}</div>
+                  <div class="ej-card-title" style="margin-bottom:0.1rem;">${escapeHtml(g.displayName)}</div>
                   <div class="ej-const-meta" style="margin-bottom:0;">
+                    ${handleTag}
                     <span>${pluralizeEntries(g.posts.length)}</span>
                     <span>•</span>
                     <span>обновлено ${dateStr}</span>
@@ -288,44 +412,48 @@ unlisted: true
       grid.querySelectorAll(".ej-author-card").forEach(card => {
         card.onclick = () => {
           selectedAuthor = card.getAttribute("data-author");
-          if (searchInput) searchInput.value = "";
+          currentPage = 1;
           renderView();
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
       });
 
     } else {
-      // Режим 2: Личное пространство выбранного автора
       const authorPosts = allDiscussions.filter(d => d.author.toLowerCase() === selectedAuthor.toLowerCase());
       const authorAvatar = authorPosts.length > 0 ? authorPosts[0].avatar : (currentUser && currentUser.login.toLowerCase() === selectedAuthor.toLowerCase() ? currentUser.avatar_url : "");
       const isOwnSpace = currentUser && currentUser.login.toLowerCase() === selectedAuthor.toLowerCase();
+      const displayName = getDisplayName(selectedAuthor);
 
-      if (backWrap) backWrap.style.display = "block";
+      if (backWrap) backWrap.style.display = "flex";
+      if (renameBtn) renameBtn.style.display = isOwnSpace ? "inline-block" : "none";
       if (starWrap) starWrap.style.display = "none";
       if (avatarWrap) {
         avatarWrap.style.display = authorAvatar ? "block" : "none";
         avatarWrap.innerHTML = authorAvatar ? `<img src="${escapeHtml(authorAvatar)}" alt="" />` : "";
       }
-      if (titleEl) titleEl.textContent = selectedAuthor;
-      if (subEl) subEl.textContent = "ЛИЧНОЕ СОЗВЕЗДИЕ • " + pluralizeEntries(authorPosts.length).toUpperCase();
-      if (searchInput) searchInput.placeholder = "Поиск внутри созвездия " + selectedAuthor + "...";
+      if (titleEl) titleEl.textContent = displayName;
+      if (subEl) {
+        const prefix = displayName !== selectedAuthor ? `@${selectedAuthor.toUpperCase()} • ` : "ЛИЧНОЕ СОЗВЕЗДИЕ • ";
+        subEl.textContent = prefix + pluralizeEntries(authorPosts.length).toUpperCase();
+      }
 
       if (btnNew) {
         btnNew.style.display = isOwnSpace ? "inline-flex" : "none";
       }
 
-      const filtered = authorPosts.filter(d =>
-        d.title.toLowerCase().includes(q) ||
-        d.body.toLowerCase().includes(q)
-      );
+      const sortedPosts = sortItems(authorPosts, sortMode, d => d.title, d => d.updatedAt);
 
       if (status) {
-        status.textContent = filtered.length === 0
+        status.textContent = sortedPosts.length === 0
           ? "В этом созвездии пока нет записей."
           : "";
       }
 
-      grid.innerHTML = filtered.map(d => {
+      renderPagination(sortedPosts.length);
+      const start = (currentPage - 1) * PAGE_SIZE;
+      const pagePosts = sortedPosts.slice(start, start + PAGE_SIZE);
+
+      grid.innerHTML = pagePosts.map(d => {
         const snippet = d.body.replace(/[#>*`_\[\]]/g, "").slice(0, 150) + (d.body.length > 150 ? "..." : "");
         const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
         return `
@@ -363,14 +491,67 @@ unlisted: true
     if (modal) modal.style.display = "none";
   }
 
+  function openRenameModal() {
+    if (!currentUser) return;
+    const currentName = getDisplayName(currentUser.login);
+    openModal(`
+      <div class="ej-editor">
+        <h2 class="ej-reader-title">Название созвездия</h2>
+        <input type="text" id="ej-rename-input" class="ej-ed-input" maxlength="60" placeholder="Оставь пустым, чтобы вернуть логин ${escapeHtml(currentUser.login)}" value="${currentName !== currentUser.login ? escapeHtml(currentName) : ""}" />
+        <div class="ej-ed-footer">
+          <button id="ej-rename-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
+          <span id="ej-rename-msg" style="font-size:0.82rem;color:#b89968;"></span>
+        </div>
+      </div>
+    `);
+
+    document.getElementById("ej-rename-save").onclick = async () => {
+      const newName = document.getElementById("ej-rename-input").value.trim();
+      const msg = document.getElementById("ej-rename-msg");
+      const key = currentUser.login.toLowerCase();
+      const existingMeta = metaByAuthor.get(key);
+
+      msg.textContent = "Сохранение...";
+      try {
+        if (!newName) {
+          if (existingMeta) {
+            await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: existingMeta.id });
+          }
+        } else if (existingMeta) {
+          await ghGraphQL(`
+            mutation($id: ID!, $title: String!, $body: String!) {
+              updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
+                discussion { id }
+              }
+            }
+          `, { id: existingMeta.id, title: META_TITLE, body: newName });
+        } else {
+          if (!categoryId) throw new Error("Категория 'Созвездия' не найдена.");
+          await ghGraphQL(`
+            mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
+              createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
+                discussion { id }
+              }
+            }
+          `, { repoId, catId: categoryId, title: META_TITLE, body: newName });
+        }
+        closeModal();
+        await loadDiscussions();
+      } catch (e) {
+        msg.textContent = "Ошибка: " + e.message;
+      }
+    };
+  }
+
   function openReader(item) {
     const isOwner = currentUser && currentUser.login.toLowerCase() === item.author.toLowerCase();
     const dateStr = new Date(item.updatedAt).toLocaleDateString("ru-RU");
+    const displayName = getDisplayName(item.author);
     openModal(`
       <div class="ej-reader">
         <div class="ej-const-meta">
           ${item.avatar ? `<img src="${escapeHtml(item.avatar)}" alt="" />` : ""}
-          <span>Автор: <strong>${escapeHtml(item.author)}</strong></span>
+          <span>Созвездие: <strong>${escapeHtml(displayName)}</strong></span>
           <span>•</span>
           <span>Обновлено: ${dateStr}</span>
         </div>
@@ -422,6 +603,10 @@ unlisted: true
         msg.textContent = "Заполни заголовок и текст.";
         return;
       }
+      if (title === META_TITLE) {
+        msg.textContent = "Этот заголовок зарезервирован системой.";
+        return;
+      }
 
       msg.textContent = "Запись в хроники...";
       try {
@@ -447,6 +632,7 @@ unlisted: true
           }
         }
         closeModal();
+        currentPage = 1;
         await loadDiscussions();
       } catch (e) {
         msg.textContent = "Ошибка: " + e.message;
@@ -458,18 +644,24 @@ unlisted: true
     if (!document.getElementById("ej-const-grid")) return;
     const btnNew = document.getElementById("ej-btn-new");
     const closeBtn = document.getElementById("ej-modal-close");
-    const searchInput = document.getElementById("ej-const-search");
+    const sortSelect = document.getElementById("ej-const-sort");
     const modal = document.getElementById("ej-modal");
     const backBtn = document.getElementById("ej-back-to-authors");
+    const renameBtn = document.getElementById("ej-rename-const");
 
     selectedAuthor = null;
+    currentPage = 1;
     if (btnNew) btnNew.onclick = () => openEditor(null);
+    if (renameBtn) renameBtn.onclick = openRenameModal;
     if (closeBtn) closeBtn.onclick = closeModal;
     if (modal) modal.onclick = (e) => { if (e.target === modal) closeModal(); };
-    if (searchInput) searchInput.oninput = renderView;
+    if (sortSelect) sortSelect.onchange = () => {
+      currentPage = 1;
+      renderView();
+    };
     if (backBtn) backBtn.onclick = () => {
       selectedAuthor = null;
-      if (searchInput) searchInput.value = "";
+      currentPage = 1;
       renderView();
     };
 

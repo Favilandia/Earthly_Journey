@@ -371,461 +371,61 @@ body:not([data-slug="index"]):not([data-slug="sections"]) {
 .ej-card:hover {
   border-color: rgba(245, 213, 147, 0.7);
   background: rgba(212, 175, 106, 0.09);
-  transform: translateY(-2px);
-}
+  transform: translateY
 
-.ej-card-num {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 1.3rem;
-  color: #b89968;
-  min-width: 1.6rem;
-  padding-top: 0.15rem;
-}
-
-.ej-card-body {
-  flex: 1;
-}
-
-.ej-card-title {
-  font-family: 'Cormorant Garamond', Georgia, serif;
-  font-size: 1.45rem;
-  font-weight: 500;
-  color: #f4e3bd;
-  margin-bottom: 0.35rem;
-}
-
-.ej-card-desc {
-  font-size: 0.84rem;
-  line-height: 1.55;
-  color: #b5b1a8;
-}
-
-.ej-card-go {
-  color: #d4af6a;
-  font-size: 1rem;
-  align-self: center;
-  opacity: 0.6;
-  transition: transform 0.2s, opacity 0.2s;
-}
-
-.ej-card:hover .ej-card-go {
-  opacity: 1;
-  transform: translateX(3px);
-}
-
-.ej-sections-note {
-  margin-top: 2rem;
-  font-size: 0.8rem;
-  color: #9b9890;
-}
-
-.ej-sections-note code {
-  color: #d4af6a;
-  background: rgba(212, 175, 106, 0.12);
-  padding: 0.15rem 0.4rem;
-  border-radius: 3px;
-}
-
-/* 5. Плавное появление страниц и анимации карточек */
-@keyframes ejFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.ej-content,
-.ej-sections-wrap,
-body:not([data-slug="index"]):not([data-slug="sections"]) .center {
-  animation: ejFadeIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
-.ej-card,
-.page-listing li.section-li {
-  transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-              border-color 0.3s ease,
-              background-color 0.3s ease,
-              box-shadow 0.3s ease !important;
-}
-
-/* 6. Адаптация под мобильные экраны */
-@media (max-width: 720px) {
-  .ej-grid {
-    grid-template-columns: 1fr;
-  }
-  .ej-text br {
-    display: none;
-  }
-  .ej-line {
-    width: 30px;
-  }
-  .ej-astrolabe {
-    width: 680px;
-    height: 680px;
-  }
-  .ej-content {
-    padding-top: 120px;
-  }
-  body:not([data-slug="index"]):not([data-slug="sections"]) .center {
-    padding: 1.2rem !important;
-  }
-}
-
-/* === Раздел Созвездия (Личные пространства) === */
-body[data-slug="constellations"] {
-  margin: 0 !important;
-  padding: 0 !important;
-  overflow-x: hidden;
-
-  .left.sidebar,
-  .right.sidebar,
-  .page-header,
-  footer,
-  .center > hr {
-    display: none !important;
-  }
-
-  #quartz-body,
-  .center,
-  article {
-    display: block !important;
-    max-width: 100% !important;
-    width: 100% !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: transparent !important;
-    border: none !important;
-    backdrop-filter: none !important;
-  }
-}
-
-body[data-slug="constellations"]::after {
-  background: radial-gradient(circle at 50% 35%, rgba(5, 7, 13, 0.35) 0%, rgba(5, 7, 13, 0.8) 68%, #05070d 100%);
-}
-
-.ej-constellations-page {
-  padding-top: 5.5rem;
-  justify-content: flex-start;
-}
-
-.ej-topbar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  width: 100%;
-  box-sizing: border-box;
-  padding: 1.4rem 2rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-  z-index: 20;
-  pointer-events: none;
-}
-
-.ej-topbar .ej-back-link,
-.ej-topbar .ej-auth-bar {
-  position: static !important;
-  pointer-events: auto;
-}
-
-.ej-card-wide {
-  grid-column: 1 / -1;
-}
-
-.ej-auth-btn {
-  display: inline-block;
-  padding: 0.55rem 1.1rem;
-  border: 1px solid rgba(212, 175, 106, 0.5);
-  background: rgba(10, 14, 24, 0.78);
-  backdrop-filter: blur(8px);
-  color: #ead6ad !important;
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-decoration: none !important;
-  white-space: nowrap;
-  transition: all 0.2s;
-}
-
-.ej-auth-btn:hover {
-  border-color: #fcedca;
-  background: rgba(212, 175, 106, 0.16);
-}
-
-.ej-user-pill {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  padding: 0.35rem 0.85rem;
-  border: 1px solid rgba(212, 175, 106, 0.35);
-  background: rgba(10, 14, 24, 0.82);
-  backdrop-filter: blur(8px);
-  font-size: 0.8rem;
-  color: #f0dfb8;
-}
-
-.ej-user-pill img {
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-}
-
-.ej-user-pill button {
-  background: transparent;
-  border: none;
-  color: #9b9890;
-  font-size: 0.75rem;
-  cursor: pointer;
-  padding-left: 0.4rem;
-}
-
-.ej-user-pill button:hover {
-  color: #fcedca;
-}
-
-.ej-const-wrap {
-  position: relative;
-  z-index: 2;
-  width: 100%;
-  max-width: 920px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  animation: ejFadeIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-
+/* === Сортировка и пагинация в Созвездиях === */
 .ej-const-toolbar {
+  justify-content: space-between;
+}
+
+.ej-sort-box {
   display: flex;
-  gap: 1rem;
-  width: 100%;
-  margin-top: 2rem;
   align-items: center;
+  gap: 0.7rem;
 }
 
-.ej-const-search {
-  flex: 1;
-  padding: 0.75rem 1.1rem;
-  background: rgba(10, 14, 24, 0.78);
-  border: 1px solid rgba(212, 175, 106, 0.3);
-  color: #e6e2d8;
-  font-size: 0.88rem;
+.ej-sort-label {
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  color: #b89968;
+  text-transform: uppercase;
+}
+
+.ej-const-select {
+  padding: 0.65rem 1rem;
+  background: rgba(10, 14, 24, 0.85);
+  border: 1px solid rgba(212, 175, 106, 0.35);
+  color: #f0dfb8;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.85rem;
   outline: none;
-}
-
-.ej-const-search:focus {
-  border-color: #d4af6a;
-}
-
-.ej-cta-sm {
-  padding: 0.75rem 1.4rem;
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  white-space: nowrap;
-}
-
-.ej-const-status {
-  margin-top: 1.5rem;
-  font-size: 0.88rem;
-  color: #b5b1a8;
-}
-
-.ej-const-card {
   cursor: pointer;
 }
 
-.ej-const-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.78rem;
-  color: #b89968;
-  margin-bottom: 0.45rem;
+.ej-const-select:focus {
+  border-color: #fcedca;
 }
 
-.ej-const-meta img {
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
+.ej-const-select option {
+  background: #0b0f19;
+  color: #e6e2d8;
 }
 
-/* Модальное окно чтения и редактора */
-.ej-modal {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  background: rgba(4, 6, 11, 0.88);
-  backdrop-filter: blur(12px);
+.ej-pagination {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 1.5rem;
+  gap: 1.2rem;
+  margin-top: 2.2rem;
 }
 
-.ej-modal-box {
-  position: relative;
-  width: 100%;
-  max-width: 780px;
-  max-height: 88vh;
-  overflow-y: auto;
-  background: #0b0f19;
-  border: 1px solid rgba(212, 175, 106, 0.4);
-  padding: 2.4rem 2.2rem;
-  text-align: left;
-  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.85);
-}
-
-.ej-modal-close {
-  position: absolute;
-  top: 1.2rem;
-  right: 1.4rem;
-  background: transparent;
-  border: none;
-  color: #b89968;
-  font-size: 1.25rem;
-  cursor: pointer;
-}
-
-.ej-reader-title {
-  font-family: 'Cormorant Garamond', Georgia, serif !important;
-  font-size: 2rem !important;
-  color: #f4e3bd !important;
-  margin: 0.4rem 0 1.2rem 0 !important;
-}
-
-.ej-reader-body {
-  font-size: 0.96rem;
-  line-height: 1.75;
-  color: #e2ded5;
-}
-
-.ej-reader-body blockquote {
-  border-left: 2px solid #d4af6a;
-  padding-left: 1rem;
+.ej-page-info {
+  font-size: 0.82rem;
+  letter-spacing: 0.1em;
   color: #c9bfae;
-  margin: 1rem 0;
 }
 
-.ej-owner-actions {
-  display: flex;
-  gap: 0.7rem;
-  margin-bottom: 1.4rem;
-}
-
-.ej-action-btn {
-  padding: 0.4rem 0.9rem;
-  background: rgba(212, 175, 106, 0.12);
-  border: 1px solid rgba(212, 175, 106, 0.4);
-  color: #f0dfb8;
-  font-size: 0.78rem;
-  cursor: pointer;
-}
-
-.ej-action-btn.ej-danger {
-  border-color: rgba(210, 80, 80, 0.5);
-  color: #e89b9b;
-  background: rgba(210, 80, 80, 0.1);
-}
-
-.ej-ed-input,
-.ej-ed-textarea {
-  width: 100%;
-  box-sizing: border-box;
-  background: rgba(6, 9, 17, 0.9);
-  border: 1px solid rgba(212, 175, 106, 0.35);
-  color: #e6e2d8;
-  padding: 0.85rem 1rem;
-  font-family: 'Inter', sans-serif;
-  font-size: 0.92rem;
-  margin-bottom: 1rem;
-  outline: none;
-}
-
-.ej-ed-textarea {
-  min-height: 320px;
-  resize: vertical;
-  line-height: 1.65;
-}
-
-.ej-ed-input:focus,
-.ej-ed-textarea:focus {
-  border-color: #fcedca;
-}
-
-.ej-ed-footer {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-
-@media (max-width: 640px) {
-  .ej-topbar {
-    padding: 1rem 1.2rem;
-  }
-  .ej-const-toolbar {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .ej-modal-box {
-    padding: 1.6rem 1.2rem;
-  }
-}
-
-/* === Группировка по авторам в Созвездиях === */
-.ej-author-back-wrap {
-  margin-bottom: 1.2rem;
-}
-
-.ej-header-avatar {
-  margin-bottom: 0.9rem;
-}
-
-.ej-header-avatar img {
-  width: 64px;
-  height: 64px;
-  border-radius: 50%;
-  border: 1px solid rgba(212, 175, 106, 0.6);
-  box-shadow: 0 0 20px rgba(212, 175, 106, 0.25);
-}
-
-.ej-author-head {
-  display: flex;
-  align-items: center;
-  gap: 0.9rem;
-  margin-bottom: 0.9rem;
-}
-
-.ej-author-ava {
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  border: 1px solid rgba(212, 175, 106, 0.45);
-}
-
-.ej-author-list {
-  list-style: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-}
-
-.ej-author-list li {
-  font-size: 0.85rem;
-  color: #dcd8ce;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.ej-author-more {
-  margin-top: 0.45rem;
-  font-size: 0.78rem;
-  color: #b89968;
+.ej-pagination button:disabled {
+  opacity: 0.35;
+  cursor: default;
 }
