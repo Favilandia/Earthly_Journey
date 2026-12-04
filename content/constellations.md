@@ -51,18 +51,26 @@ unlisted: true
   const REPO = "Earthly_Journey";
   const CATEGORY_NAME = "Созвездия";
   const META_TITLE = "__constellation_meta__";
+  const SCHEMA_TITLE = "__sections_schema__";
+  const PRESENCE_TITLE = "__user_presence__";
   const PAGE_SIZE = 12;
 
   let currentUser = null;
+  let adminLogins = new Set([OWNER.toLowerCase()]);
   let allDiscussions = [];
   let metaByAuthor = new Map();
   let repoId = null;
   let categoryId = null;
+  let myPresenceId = null;
   let selectedAuthor = null;
   let currentPage = 1;
 
   function getToken() {
     return localStorage.getItem("ej_gh_token");
+  }
+
+  function isAdminUser() {
+    return currentUser && adminLogins.has(currentUser.login.toLowerCase());
   }
 
   function escapeHtml(str) {
@@ -157,11 +165,36 @@ unlisted: true
     }
   }
 
+  async function pingPresence() {
+    if (!currentUser || !getToken() || !repoId || !categoryId) return;
+    const nowIso = new Date().toISOString();
+    try {
+      if (myPresenceId) {
+        await ghGraphQL(`
+          mutation($id: ID!, $title: String!, $body: String!) {
+            updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
+              discussion { id }
+            }
+          }
+        `, { id: myPresenceId, title: PRESENCE_TITLE, body: nowIso });
+      } else {
+        const res = await ghGraphQL(`
+          mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
+            createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
+              discussion { id }
+            }
+          }
+        `, { repoId, catId: categoryId, title: PRESENCE_TITLE, body: nowIso });
+        myPresenceId = res.createDiscussion.discussion.id;
+      }
+    } catch (e) {}
+  }
+
   async function loadDiscussions() {
     const status = document.getElementById("ej-const-status");
     try {
       const token = getToken();
-      let rawItems = [];
+      let allRepoItems = [];
 
       if (token) {
         let hasNextPage = true;
@@ -197,18 +230,17 @@ unlisted: true
           const cat = data.repository.discussionCategories.nodes.find(c => c.name === CATEGORY_NAME);
           if (cat) categoryId = cat.id;
 
-          const pageNodes = data.repository.discussions.nodes
-            .filter(d => d.category && d.category.name === CATEGORY_NAME)
-            .map(d => ({
-              id: d.id,
-              title: d.title,
-              body: d.body,
-              updatedAt: d.updatedAt,
-              author: d.author ? d.author.login : "unknown",
-              avatar: d.author ? d.author.avatarUrl : ""
-            }));
+          const pageNodes = data.repository.discussions.nodes.map(d => ({
+            id: d.id,
+            title: d.title,
+            body: d.body,
+            updatedAt: d.updatedAt,
+            categoryName: d.category ? d.category.name : "",
+            author: d.author ? d.author.login : "unknown",
+            avatar: d.author ? d.author.avatarUrl : ""
+          }));
 
-          rawItems = rawItems.concat(pageNodes);
+          allRepoItems = allRepoItems.concat(pageNodes);
           hasNextPage = data.repository.discussions.pageInfo.hasNextPage;
           cursor = data.repository.discussions.pageInfo.endCursor;
         }
@@ -221,43 +253,62 @@ unlisted: true
           if (!res.ok) throw new Error("Не удалось загрузить архив");
           const items = await res.json();
 
-          const mapped = items
-            .filter(d => d.category && d.category.name === CATEGORY_NAME)
-            .map(d => ({
-              id: d.node_id,
-              title: d.title,
-              body: d.body,
-              updatedAt: d.updated_at,
-              author: d.user ? d.user.login : "unknown",
-              avatar: d.user ? d.user.avatar_url : ""
-            }));
+          const mapped = items.map(d => ({
+            id: d.node_id,
+            title: d.title,
+            body: d.body,
+            updatedAt: d.updated_at,
+            categoryName: d.category ? d.category.name : "",
+            author: d.user ? d.user.login : "unknown",
+            avatar: d.user ? d.user.avatar_url : ""
+          }));
 
-          rawItems = rawItems.concat(mapped);
-          if (items.length < 100) {
-            keepFetching = false;
-          } else {
-            page++;
-          }
+          allRepoItems = allRepoItems.concat(mapped);
+          if (items.length < 100) keepFetching = false;
+          else page++;
         }
+      }
+
+      adminLogins = new Set([OWNER.toLowerCase()]);
+      const schemas = allRepoItems
+        .filter(i => i.title === SCHEMA_TITLE)
+        .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+      if (schemas.length > 0) {
+        try {
+          const parsed = JSON.parse(schemas[0].body);
+          if (parsed && Array.isArray(parsed.admins)) {
+            parsed.admins.forEach(a => adminLogins.add(String(a).toLowerCase()));
+          }
+        } catch (e) {}
+      }
+
+      myPresenceId = null;
+      if (currentUser) {
+        const myPres = allRepoItems.find(i => i.title === PRESENCE_TITLE && i.author.toLowerCase() === currentUser.login.toLowerCase());
+        if (myPres) myPresenceId = myPres.id;
       }
 
       metaByAuthor = new Map();
       allDiscussions = [];
 
-      rawItems.forEach(item => {
-        if (item.title === META_TITLE) {
-          const key = item.author.toLowerCase();
-          if (!metaByAuthor.has(key)) {
-            metaByAuthor.set(key, {
-              id: item.id,
-              name: item.body.trim()
-            });
+      allRepoItems
+        .filter(d => d.categoryName === CATEGORY_NAME)
+        .forEach(item => {
+          if (item.title === SCHEMA_TITLE || item.title === PRESENCE_TITLE) return;
+          if (item.title === META_TITLE) {
+            const key = item.author.toLowerCase();
+            if (!metaByAuthor.has(key)) {
+              metaByAuthor.set(key, {
+                id: item.id,
+                name: item.body.trim()
+              });
+            }
+          } else {
+            allDiscussions.push(item);
           }
-        } else {
-          allDiscussions.push(item);
-        }
-      });
+        });
 
+      if (currentUser) pingPresence();
       renderView();
     } catch (err) {
       if (status) status.textContent = "Ошибка загрузки: " + err.message;
@@ -267,15 +318,9 @@ unlisted: true
   function sortItems(list, mode, getNameFn, getDateFn) {
     const arr = [...list];
     arr.sort((a, b) => {
-      if (mode === "date-asc") {
-        return new Date(getDateFn(a)) - new Date(getDateFn(b));
-      }
-      if (mode === "name-asc") {
-        return getNameFn(a).localeCompare(getNameFn(b), "ru", { sensitivity: "base" });
-      }
-      if (mode === "name-desc") {
-        return getNameFn(b).localeCompare(getNameFn(a), "ru", { sensitivity: "base" });
-      }
+      if (mode === "date-asc") return new Date(getDateFn(a)) - new Date(getDateFn(b));
+      if (mode === "name-asc") return getNameFn(a).localeCompare(getNameFn(b), "ru", { sensitivity: "base" });
+      if (mode === "name-desc") return getNameFn(b).localeCompare(getNameFn(a), "ru", { sensitivity: "base" });
       return new Date(getDateFn(b)) - new Date(getDateFn(a));
     });
     return arr;
@@ -328,18 +373,10 @@ unlisted: true
     const nextBtn = document.getElementById("ej-page-next");
 
     if (prevBtn && currentPage > 1) {
-      prevBtn.onclick = () => {
-        currentPage--;
-        renderView();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      };
+      prevBtn.onclick = () => { currentPage--; renderView(); window.scrollTo({ top: 0, behavior: "smooth" }); };
     }
     if (nextBtn && currentPage < totalPages) {
-      nextBtn.onclick = () => {
-        currentPage++;
-        renderView();
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      };
+      nextBtn.onclick = () => { currentPage++; renderView(); window.scrollTo({ top: 0, behavior: "smooth" }); };
     }
   }
 
@@ -544,7 +581,7 @@ unlisted: true
   }
 
   function openReader(item) {
-    const isOwner = currentUser && currentUser.login.toLowerCase() === item.author.toLowerCase();
+    const canModify = isAdminUser() || (currentUser && currentUser.login.toLowerCase() === item.author.toLowerCase());
     const dateStr = new Date(item.updatedAt).toLocaleDateString("ru-RU");
     const displayName = getDisplayName(item.author);
     openModal(`
@@ -556,7 +593,7 @@ unlisted: true
           <span>Обновлено: ${dateStr}</span>
         </div>
         <h2 class="ej-reader-title">${escapeHtml(item.title)}</h2>
-        ${isOwner ? `
+        ${canModify ? `
           <div class="ej-owner-actions">
             <button id="ej-edit-btn" class="ej-action-btn">Редактировать</button>
             <button id="ej-del-btn" class="ej-action-btn ej-danger">Удалить</button>
@@ -566,7 +603,7 @@ unlisted: true
       </div>
     `);
 
-    if (isOwner) {
+    if (canModify) {
       document.getElementById("ej-edit-btn").onclick = () => openEditor(item);
       document.getElementById("ej-del-btn").onclick = async () => {
         if (!confirm("Удалить эту запись безвозвратно?")) return;
@@ -603,7 +640,7 @@ unlisted: true
         msg.textContent = "Заполни заголовок и текст.";
         return;
       }
-      if (title === META_TITLE) {
+      if (title === META_TITLE || title === SCHEMA_TITLE || title === PRESENCE_TITLE) {
         msg.textContent = "Этот заголовок зарезервирован системой.";
         return;
       }

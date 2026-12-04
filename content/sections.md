@@ -33,6 +33,7 @@ unlisted: true
 </select>
 </div>
 <div class="ej-sec-toolbar-actions">
+<button id="ej-sec-users-btn" class="ej-action-btn" style="display:none;">✦ УЧАСТНИКИ</button>
 <button id="ej-sec-manage-btn" class="ej-action-btn" style="display:none;">⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ</button>
 <button id="ej-sec-new-doc" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
 </div>
@@ -55,9 +56,12 @@ unlisted: true
   const REPO = "Earthly_Journey";
   const PREFERRED_CATEGORIES = ["Разделы", "Созвездия", "General"];
   const SCHEMA_TITLE = "__sections_schema__";
+  const PRESENCE_TITLE = "__user_presence__";
+  const META_TITLE = "__constellation_meta__";
   const PAGE_SIZE = 12;
 
   const DEFAULT_SCHEMA = {
+    admins: [],
     sections: [
       {
         id: "sec_constellations",
@@ -78,8 +82,13 @@ unlisted: true
   let repoId = null;
   let targetCategoryId = null;
   let schemaDiscussionId = null;
+  let schemaAuthor = null;
+  let myOwnSchemaId = null;
   let schema = JSON.parse(JSON.stringify(DEFAULT_SCHEMA));
   let allDocs = [];
+  let usersDirectory = new Map();
+  let myPresenceId = null;
+  let presenceTimer = null;
 
   let activeSectionId = null;
   let activeFolderId = null;
@@ -99,6 +108,34 @@ unlisted: true
 
   function genId(prefix) {
     return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  }
+
+  function isOwnerLogin(login) {
+    return String(login || "").toLowerCase() === OWNER.toLowerCase();
+  }
+
+  function isAdminLogin(login) {
+    if (!login) return false;
+    if (isOwnerLogin(login)) return true;
+    const lower = String(login).toLowerCase();
+    return (schema.admins || []).some(a => String(a).toLowerCase() === lower);
+  }
+
+  function formatLastSeen(isoDate) {
+    if (!isoDate) return { text: "Не заходил(а)", online: false };
+    const ts = new Date(isoDate).getTime();
+    if (isNaN(ts)) return { text: "Не заходил(а)", online: false };
+    const diffMs = Math.max(0, Date.now() - ts);
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 5) return { text: "Онлайн", online: true };
+    if (mins < 60) return { text: mins + " мин. назад", online: false };
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return { text: hours + " ч. назад", online: false };
+    const days = Math.floor(hours / 24);
+    if (days === 1) return { text: "Вчера", online: false };
+    if (days < 30) return { text: days + " дн. назад", online: false };
+    const months = Math.floor(days / 30);
+    return { text: months + " мес. назад", online: false };
   }
 
   function renderMarkdown(md) {
@@ -165,7 +202,7 @@ unlisted: true
       });
       if (!res.ok) throw new Error("Invalid token");
       currentUser = await res.json();
-      isAdmin = currentUser.login.toLowerCase() === OWNER.toLowerCase();
+      isAdmin = isAdminLogin(currentUser.login);
       bar.innerHTML = `
         <div class="ej-user-pill">
           <img src="${escapeHtml(currentUser.avatar_url)}" alt="" />
@@ -186,6 +223,65 @@ unlisted: true
       isAdmin = false;
       bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
     }
+  }
+
+  function upsertUserRecord(login, avatar, lastSeen, isPresenceRecord = false) {
+    if (!login || login === "unknown") return;
+    const key = login.toLowerCase();
+    const existing = usersDirectory.get(key) || {
+      login,
+      avatar: avatar || "",
+      lastSeen: null,
+      hasPresence: false
+    };
+    if (avatar && !existing.avatar) existing.avatar = avatar;
+    if (lastSeen) {
+      if (isPresenceRecord) {
+        if (!existing.hasPresence || new Date(lastSeen) > new Date(existing.lastSeen || 0)) {
+          existing.lastSeen = lastSeen;
+          existing.hasPresence = true;
+        }
+      } else if (!existing.hasPresence) {
+        if (!existing.lastSeen || new Date(lastSeen) > new Date(existing.lastSeen)) {
+          existing.lastSeen = lastSeen;
+        }
+      }
+    }
+    usersDirectory.set(key, existing);
+  }
+
+  async function syncPresence(force = false) {
+    if (!currentUser || !getToken() || !repoId || !targetCategoryId) return;
+    const key = currentUser.login.toLowerCase();
+    const existing = usersDirectory.get(key);
+    const nowIso = new Date().toISOString();
+
+    if (!force && existing && existing.hasPresence && existing.lastSeen) {
+      const age = Date.now() - new Date(existing.lastSeen).getTime();
+      if (age < 2 * 60 * 1000) return;
+    }
+
+    try {
+      if (myPresenceId) {
+        await ghGraphQL(`
+          mutation($id: ID!, $title: String!, $body: String!) {
+            updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
+              discussion { id }
+            }
+          }
+        `, { id: myPresenceId, title: PRESENCE_TITLE, body: nowIso });
+      } else {
+        const res = await ghGraphQL(`
+          mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
+            createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
+              discussion { id }
+            }
+          }
+        `, { repoId, catId: targetCategoryId, title: PRESENCE_TITLE, body: nowIso });
+        myPresenceId = res.createDiscussion.discussion.id;
+      }
+      upsertUserRecord(currentUser.login, currentUser.avatar_url, nowIso, true);
+    } catch (e) {}
   }
 
   async function loadAllData() {
@@ -263,35 +359,95 @@ unlisted: true
       }
 
       schemaDiscussionId = null;
+      schemaAuthor = null;
+      myOwnSchemaId = null;
       allDocs = [];
+      usersDirectory = new Map();
+      myPresenceId = null;
 
+      upsertUserRecord(OWNER, "", null, false);
+
+      // 1. Сначала определяем базовый список админов от владельца
+      let seedAdmins = [];
+      const ownerSchemaItem = rawItems.find(i => i.title === SCHEMA_TITLE && isOwnerLogin(i.author));
+      if (ownerSchemaItem) {
+        try {
+          const parsedOwner = JSON.parse(ownerSchemaItem.body);
+          if (parsedOwner && Array.isArray(parsedOwner.admins)) {
+            seedAdmins = parsedOwner.admins.map(a => String(a).toLowerCase());
+          }
+        } catch (e) {}
+      }
+
+      // 2. Выбираем самую свежую схему от владельца или действующего админа
+      const validSchemas = rawItems
+        .filter(i => i.title === SCHEMA_TITLE && (isOwnerLogin(i.author) || seedAdmins.includes(i.author.toLowerCase())))
+        .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+
+      if (validSchemas.length > 0) {
+        const latestSchema = validSchemas[0];
+        schemaDiscussionId = latestSchema.id;
+        schemaAuthor = latestSchema.author;
+        try {
+          const parsed = JSON.parse(latestSchema.body);
+          if (parsed && Array.isArray(parsed.sections)) {
+            schema = {
+              admins: Array.isArray(parsed.admins) ? parsed.admins : [],
+              sections: parsed.sections
+            };
+          }
+        } catch (e) {}
+      }
+
+      if (currentUser) {
+        const mySchema = rawItems.find(i => i.title === SCHEMA_TITLE && i.author.toLowerCase() === currentUser.login.toLowerCase());
+        if (mySchema) myOwnSchemaId = mySchema.id;
+      }
+
+      (schema.admins || []).forEach(adm => upsertUserRecord(adm, "", null, false));
+
+      // 3. Разбираем присутствие и документы
       rawItems.forEach(item => {
-        if (item.title === SCHEMA_TITLE && item.author.toLowerCase() === OWNER.toLowerCase()) {
-          if (!schemaDiscussionId) {
-            schemaDiscussionId = item.id;
-            try {
-              const parsed = JSON.parse(item.body);
-              if (parsed && Array.isArray(parsed.sections)) {
-                schema = parsed;
-              }
-            } catch (e) {}
+        if (item.title === SCHEMA_TITLE) {
+          upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
+          return;
+        }
+        if (item.title === PRESENCE_TITLE) {
+          const cleanTs = String(item.body || "").trim();
+          const validTs = !isNaN(new Date(cleanTs).getTime()) ? cleanTs : item.updatedAt;
+          upsertUserRecord(item.author, item.avatar, validTs, true);
+          if (currentUser && item.author.toLowerCase() === currentUser.login.toLowerCase() && !myPresenceId) {
+            myPresenceId = item.id;
           }
-        } else {
-          const parsedDoc = parseDocBody(item.body);
-          if (parsedDoc) {
-            allDocs.push({
-              id: item.id,
-              title: item.title,
-              body: parsedDoc.cleanBody,
-              sectionId: parsedDoc.sectionId,
-              folderId: parsedDoc.folderId,
-              updatedAt: item.updatedAt,
-              author: item.author,
-              avatar: item.avatar
-            });
-          }
+          return;
+        }
+        if (item.title === META_TITLE) {
+          upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
+          return;
+        }
+
+        upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
+        const parsedDoc = parseDocBody(item.body);
+        if (parsedDoc) {
+          allDocs.push({
+            id: item.id,
+            title: item.title,
+            body: parsedDoc.cleanBody,
+            sectionId: parsedDoc.sectionId,
+            folderId: parsedDoc.folderId,
+            updatedAt: item.updatedAt,
+            author: item.author,
+            avatar: item.avatar
+          });
         }
       });
+
+      isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
+
+      if (currentUser) {
+        upsertUserRecord(currentUser.login, currentUser.avatar_url, new Date().toISOString(), true);
+        syncPresence(false);
+      }
 
       renderView();
     } catch (err) {
@@ -300,15 +456,43 @@ unlisted: true
   }
 
   async function saveSchema(newSchema) {
-    const payload = JSON.stringify(newSchema, null, 2);
+    const cleanAdmins = Array.from(new Set(
+      (newSchema.admins || [])
+        .map(a => String(a).trim())
+        .filter(a => a && !isOwnerLogin(a))
+    ));
+    const normalized = {
+      admins: cleanAdmins,
+      sections: newSchema.sections || []
+    };
+    const payload = JSON.stringify(normalized, null, 2);
+
     if (schemaDiscussionId) {
+      try {
+        await ghGraphQL(`
+          mutation($id: ID!, $title: String!, $body: String!) {
+            updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
+              discussion { id }
+            }
+          }
+        `, { id: schemaDiscussionId, title: SCHEMA_TITLE, body: payload });
+        schema = normalized;
+        isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
+        return;
+      } catch (e) {
+        // Если у админа нет прямых прав на чужую дискуссию в GitHub, сохраняем в его копию схемы
+      }
+    }
+
+    if (myOwnSchemaId) {
       await ghGraphQL(`
         mutation($id: ID!, $title: String!, $body: String!) {
           updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
             discussion { id }
           }
         }
-      `, { id: schemaDiscussionId, title: SCHEMA_TITLE, body: payload });
+      `, { id: myOwnSchemaId, title: SCHEMA_TITLE, body: payload });
+      schemaDiscussionId = myOwnSchemaId;
     } else {
       if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
       const res = await ghGraphQL(`
@@ -318,9 +502,11 @@ unlisted: true
           }
         }
       `, { repoId, catId: targetCategoryId, title: SCHEMA_TITLE, body: payload });
-      schemaDiscussionId = res.createDiscussion.discussion.id;
+      myOwnSchemaId = res.createDiscussion.discussion.id;
+      schemaDiscussionId = myOwnSchemaId;
     }
-    schema = newSchema;
+    schema = normalized;
+    isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
   }
 
   function sortDocs(list, mode) {
@@ -380,6 +566,7 @@ unlisted: true
     const backParentBtn = document.getElementById("ej-sec-back-parent");
     const newFolderBtn = document.getElementById("ej-sec-new-folder");
     const editCurrentBtn = document.getElementById("ej-sec-edit-current");
+    const usersBtn = document.getElementById("ej-sec-users-btn");
     const manageBtn = document.getElementById("ej-sec-manage-btn");
     const newDocBtn = document.getElementById("ej-sec-new-doc");
     const sortBox = document.getElementById("ej-sec-sort-box");
@@ -398,11 +585,11 @@ unlisted: true
     }
 
     if (!currentSection) {
-      // КОРНЕВОЙ УРОВЕНЬ: СЕТКА РАЗДЕЛОВ
       if (navWrap) navWrap.style.display = "none";
       if (sortBox) sortBox.style.display = "none";
       if (newDocBtn) newDocBtn.style.display = "none";
       if (pagEl) pagEl.style.display = "none";
+      if (usersBtn) usersBtn.style.display = currentUser ? "inline-block" : "none";
       if (manageBtn) manageBtn.style.display = isAdmin ? "inline-block" : "none";
       if (titleEl) titleEl.textContent = "Разделы";
       if (subEl) subEl.textContent = "АРХИВ И ПРОСТРАНСТВА ПУТИ";
@@ -464,7 +651,6 @@ unlisted: true
       });
 
     } else {
-      // ВНУТРИ РАЗДЕЛА ИЛИ ПОДПАПКИ
       const folders = currentSection.folders || [];
       const currentFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
       if (activeFolderId && !currentFolder) activeFolderId = null;
@@ -475,6 +661,7 @@ unlisted: true
       if (backParentBtn) backParentBtn.style.display = currentFolder ? "inline-block" : "none";
       if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
       if (editCurrentBtn) editCurrentBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
+      if (usersBtn) usersBtn.style.display = "none";
       if (manageBtn) manageBtn.style.display = "none";
       if (sortBox) sortBox.style.display = "flex";
       if (newDocBtn) newDocBtn.style.display = writable ? "inline-flex" : "none";
@@ -580,6 +767,130 @@ unlisted: true
   function closeModal() {
     const modal = document.getElementById("ej-sec-modal");
     if (modal) modal.style.display = "none";
+  }
+
+  // === МОДАЛЬНОЕ ОКНО: ПОЛЬЗОВАТЕЛИ, ОНЛАЙН И ПРАВА АДМИНИСТРАТОРА ===
+  function openUsersModal() {
+    if (!currentUser) return;
+
+    function renderUsersList(statusMsg = "") {
+      const users = Array.from(usersDirectory.values()).sort((a, b) => {
+        const sa = formatLastSeen(a.lastSeen);
+        const sb = formatLastSeen(b.lastSeen);
+        if (sa.online !== sb.online) return sa.online ? -1 : 1;
+        const ta = a.lastSeen ? new Date(a.lastSeen).getTime() : 0;
+        const tb = b.lastSeen ? new Date(b.lastSeen).getTime() : 0;
+        return tb - ta;
+      });
+
+      const rowsHtml = users.map(u => {
+        const seen = formatLastSeen(u.lastSeen);
+        const ownerFlag = isOwnerLogin(u.login);
+        const adminFlag = isAdminLogin(u.login);
+        const roleBadge = ownerFlag
+          ? `<span class="ej-role-badge ej-role-owner">Владелец</span>`
+          : (adminFlag
+              ? `<span class="ej-role-badge ej-role-admin">Администратор</span>`
+              : `<span class="ej-role-badge">Участник</span>`);
+
+        const adminControl = (isAdmin && !ownerFlag)
+          ? `<button class="ej-action-btn ${adminFlag ? "ej-danger" : ""}" data-toggle-admin="${escapeHtml(u.login)}">
+              ${adminFlag ? "Снять админа" : "Сделать админом"}
+            </button>`
+          : "";
+
+        return `
+          <div class="ej-user-row">
+            <div class="ej-user-row-left">
+              ${u.avatar
+                ? `<img class="ej-user-row-ava" src="${escapeHtml(u.avatar)}" alt="" />`
+                : `<div class="ej-user-row-ava ej-ava-placeholder">✦</div>`}
+              <div>
+                <div class="ej-user-row-name">
+                  <span>${escapeHtml(u.login)}</span>
+                  ${roleBadge}
+                </div>
+                <div class="ej-user-row-seen">
+                  <span class="ej-status-dot ${seen.online ? "is-online" : ""}"></span>
+                  <span>${seen.text}</span>
+                </div>
+              </div>
+            </div>
+            <div class="ej-user-row-right">${adminControl}</div>
+          </div>
+        `;
+      }).join("");
+
+      openModal(`
+        <div class="ej-editor">
+          <h2 class="ej-reader-title">Авторизованные участники (${users.length})</h2>
+          ${isAdmin ? `
+            <div style="display:flex;gap:0.6rem;margin-bottom:1.1rem;">
+              <input type="text" id="ej-add-admin-input" class="ej-ed-input" style="margin-bottom:0;" placeholder="GitHub-логин для выдачи прав администратора..." />
+              <button id="ej-add-admin-btn" class="ej-cta ej-cta-sm">НАЗНАЧИТЬ</button>
+            </div>
+          ` : ""}
+          <div id="ej-users-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
+          <div class="ej-users-list">${rowsHtml}</div>
+        </div>
+      `);
+
+      if (isAdmin) {
+        const addBtn = document.getElementById("ej-add-admin-btn");
+        if (addBtn) {
+          addBtn.onclick = async () => {
+            const inp = document.getElementById("ej-add-admin-input");
+            const login = inp.value.trim().replace(/^@/, "");
+            if (!login) return;
+            if (isOwnerLogin(login)) {
+              renderUsersList("Владелец уже обладает всеми правами.");
+              return;
+            }
+            if (isAdminLogin(login)) {
+              renderUsersList("Этот пользователь уже администратор.");
+              return;
+            }
+            renderUsersList("Назначение прав...");
+            try {
+              const nextSchema = JSON.parse(JSON.stringify(schema));
+              nextSchema.admins = [...(nextSchema.admins || []), login];
+              await saveSchema(nextSchema);
+              upsertUserRecord(login, "", null, false);
+              renderView();
+              renderUsersList(`Пользователь ${login} назначен администратором.`);
+            } catch (e) {
+              renderUsersList("Ошибка: " + e.message);
+            }
+          };
+        }
+
+        document.querySelectorAll("[data-toggle-admin]").forEach(btn => {
+          btn.onclick = async () => {
+            const targetLogin = btn.getAttribute("data-toggle-admin");
+            const currentlyAdmin = isAdminLogin(targetLogin);
+            renderUsersList("Обновление прав...");
+            try {
+              const nextSchema = JSON.parse(JSON.stringify(schema));
+              const list = nextSchema.admins || [];
+              if (currentlyAdmin) {
+                nextSchema.admins = list.filter(a => String(a).toLowerCase() !== targetLogin.toLowerCase());
+              } else {
+                nextSchema.admins = [...list, targetLogin];
+              }
+              await saveSchema(nextSchema);
+              renderView();
+              renderUsersList(currentlyAdmin
+                ? `Права администратора сняты с ${targetLogin}.`
+                : `${targetLogin} назначен администратором.`);
+            } catch (e) {
+              renderUsersList("Ошибка: " + e.message);
+            }
+          };
+        });
+      }
+    }
+
+    renderUsersList();
   }
 
   // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ СЕТКОЙ РАЗДЕЛОВ ===
@@ -691,7 +1002,7 @@ unlisted: true
         const msg = document.getElementById("ej-mgr-msg");
         msg.textContent = "Сохранение структуры...";
         try {
-          await saveSchema({ sections: draft });
+          await saveSchema({ admins: schema.admins, sections: draft });
           closeModal();
           renderView();
         } catch (e) {
@@ -733,7 +1044,7 @@ unlisted: true
           <div>
             <label class="ej-sort-label" style="display:block;margin-bottom:0.4rem;">Права доступа</label>
             <select id="ej-sf-access" class="ej-const-select" style="width:100%;">
-              <option value="readonly" ${!item.publicWrite ? "selected" : ""}>Только чтение (пишет только владелец)</option>
+              <option value="readonly" ${!item.publicWrite ? "selected" : ""}>Только чтение (пишут только админы)</option>
               <option value="public" ${item.publicWrite ? "selected" : ""}>Публичное редактирование</option>
             </select>
           </div>
@@ -889,7 +1200,7 @@ unlisted: true
         msg.textContent = "Заполни заголовок и текст.";
         return;
       }
-      if (title === SCHEMA_TITLE) {
+      if (title === SCHEMA_TITLE || title === PRESENCE_TITLE || title === META_TITLE) {
         msg.textContent = "Этот заголовок зарезервирован.";
         return;
       }
@@ -933,6 +1244,7 @@ unlisted: true
     activeSectionId = null;
     activeFolderId = null;
     currentPage = 1;
+    if (presenceTimer) clearInterval(presenceTimer);
 
     document.getElementById("ej-sec-back-root").onclick = () => {
       activeSectionId = null;
@@ -945,6 +1257,7 @@ unlisted: true
       currentPage = 1;
       renderView();
     };
+    document.getElementById("ej-sec-users-btn").onclick = openUsersModal;
     document.getElementById("ej-sec-manage-btn").onclick = openManageSectionsModal;
     document.getElementById("ej-sec-new-folder").onclick = () => {
       const sec = schema.sections.find(s => s.id === activeSectionId);
@@ -970,6 +1283,12 @@ unlisted: true
 
     await initAuth();
     await loadAllData();
+
+    presenceTimer = setInterval(() => {
+      if (document.getElementById("ej-sec-grid") && currentUser) {
+        syncPresence(true);
+      }
+    }, 150000);
   }
 
   document.addEventListener("nav", boot);
