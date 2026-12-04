@@ -1002,4 +1002,51 @@ body[data-slug="constellations"]::after {
 .ej-user-row-name {
   display: flex;
   align-items: center;
-  gap: 0
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  font-size: 0.94rem;
+  font-weight: 500;
+  color: #f4e3bd;
+}
+
+.ej-user-row-seen {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+  font-size: 0.78rem;
+  color: #9b9890;
+}
+
+.ej-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #66635c;
+  display: inline-block;
+}
+
+.ej-status-dot.is-online {
+  background: #5cd685;
+  box-shadow: 0 0 8px rgba(92, 214, 133, 0.75);
+}
+
+.ej-role-badge {
+  padding: 0.1rem 0.45rem;
+  font-size: 0.68rem;
+  letter-spacing: 0.05em;
+  border: 1px solid rgba(212, 175, 106, 0.3);
+  color: #b5b1a8;
+}
+
+.ej-role-badge.ej-role-owner {
+  border-color: rgba(245, 213, 147, 0.75);
+  color: #fcedca;
+  background: rgba(212, 175, 106, 0.16);
+}
+
+.ej-role-badge.ej-role-admin {
+  border-color: rgba(130, 200, 150, 0.55);
+  color: #a8dfb8;
+  background: rgba(130, 200, 150, 0.1);
+}
