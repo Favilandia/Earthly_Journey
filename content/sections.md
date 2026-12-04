@@ -47,6 +47,10 @@ unlisted: true
 <div id="ej-sec-modal-content"></div>
 </div>
 </div>
+<div id="ej-sec-undo-toast" style="display:none;position:fixed;bottom:1.5rem;left:50%;transform:translateX(-50%);z-index:10050;background:#10141f;border:1px solid #d4af6a;box-shadow:0 12px 32px rgba(0,0,0,0.75);padding:0.75rem 1.2rem;border-radius:4px;align-items:center;gap:1rem;font-family:inherit;">
+<span id="ej-sec-undo-text" style="font-size:0.85rem;color:#e8e4d9;">Изменения сохранены</span>
+<button id="ej-sec-undo-btn" class="ej-action-btn" style="border-color:#d4af6a;color:#d4af6a;white-space:nowrap;">↶ Отменить действие</button>
+</div>
 </div>
 
 <script>
@@ -92,6 +96,9 @@ unlisted: true
   let activeSectionId = null;
   let activeFolderId = null;
   let currentPage = 1;
+
+  let undoTimer = null;
+  let undoTickInterval = null;
 
   function getToken() {
     return localStorage.getItem("ej_gh_token");
@@ -180,6 +187,58 @@ unlisted: true
 
   function packDocBody(sectionId, folderId, cleanBody) {
     return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""} -->\n${cleanBody}`;
+  }
+
+  function clearUndoToast() {
+    if (undoTimer) {
+      clearTimeout(undoTimer);
+      undoTimer = null;
+    }
+    if (undoTickInterval) {
+      clearInterval(undoTickInterval);
+      undoTickInterval = null;
+    }
+    const toast = document.getElementById("ej-sec-undo-toast");
+    if (toast) toast.style.display = "none";
+  }
+
+  function showUndoToast(label, prevSchemaSnapshot, onAfterUndo = null) {
+    clearUndoToast();
+    const toast = document.getElementById("ej-sec-undo-toast");
+    const textEl = document.getElementById("ej-sec-undo-text");
+    const btn = document.getElementById("ej-sec-undo-btn");
+    if (!toast || !textEl || !btn) return;
+
+    let secondsLeft = 10;
+    textEl.textContent = label || "Изменения сохранены";
+    btn.disabled = false;
+    btn.textContent = `↶ Отменить действие (${secondsLeft})`;
+    toast.style.display = "flex";
+
+    undoTickInterval = setInterval(() => {
+      secondsLeft--;
+      if (secondsLeft > 0) {
+        btn.textContent = `↶ Отменить действие (${secondsLeft})`;
+      }
+    }, 1000);
+
+    undoTimer = setTimeout(() => {
+      clearUndoToast();
+    }, 10000);
+
+    btn.onclick = async () => {
+      btn.disabled = true;
+      btn.textContent = "Отмена...";
+      try {
+        await saveSchema(prevSchemaSnapshot);
+        clearUndoToast();
+        renderView();
+        if (onAfterUndo) onAfterUndo();
+      } catch (e) {
+        alert("Не удалось отменить действие: " + e.message);
+        clearUndoToast();
+      }
+    };
   }
 
   async function ghGraphQL(query, variables = {}) {
@@ -526,6 +585,15 @@ unlisted: true
     isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
   }
 
+  async function applySchemaMutation(mutateFn, undoLabel, onAfterUndo = null) {
+    const prevSnapshot = JSON.parse(JSON.stringify(schema));
+    const nextSchema = JSON.parse(JSON.stringify(schema));
+    mutateFn(nextSchema);
+    await saveSchema(nextSchema);
+    renderView();
+    showUndoToast(undoLabel, prevSnapshot, onAfterUndo);
+  }
+
   function sortItems(list, mode) {
     const arr = [...list];
     arr.sort((a, b) => {
@@ -613,7 +681,6 @@ unlisted: true
     }
 
     if (!currentSection) {
-      // КОРНЕВОЙ УРОВЕНЬ: СЕТКА РАЗДЕЛОВ
       if (backRootBtn) backRootBtn.style.display = "none";
       if (backParentBtn) backParentBtn.style.display = "none";
       if (sortBox) sortBox.style.display = "none";
@@ -659,6 +726,7 @@ unlisted: true
             window.location.href = link;
             return;
           }
+          clearUndoToast();
           activeSectionId = card.getAttribute("data-sec-id");
           activeFolderId = null;
           currentPage = 1;
@@ -668,7 +736,6 @@ unlisted: true
       });
 
     } else {
-      // ВНУТРИ РАЗДЕЛА ИЛИ ПОДПАПКИ
       const folders = currentSection.folders || [];
       const currentFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
       if (activeFolderId && !currentFolder) activeFolderId = null;
@@ -759,6 +826,7 @@ unlisted: true
             window.location.href = fldLink;
             return;
           }
+          clearUndoToast();
           activeFolderId = card.getAttribute("data-folder-id");
           currentPage = 1;
           renderView();
@@ -783,6 +851,7 @@ unlisted: true
   }
 
   function closeModal() {
+    clearUndoToast();
     const modal = document.getElementById("ej-sec-modal");
     if (modal) modal.style.display = "none";
   }
@@ -883,11 +952,12 @@ unlisted: true
             }
             renderUsersList("Назначение прав...");
             try {
-              const nextSchema = JSON.parse(JSON.stringify(schema));
-              nextSchema.admins = [...(nextSchema.admins || []), login];
-              await saveSchema(nextSchema);
+              await applySchemaMutation(
+                s => { s.admins = [...(s.admins || []), login]; },
+                `Назначен администратор: ${login}`,
+                () => renderUsersList("Назначение отменено.")
+              );
               upsertUserRecord(login, "", null, false);
-              renderView();
               renderUsersList(`Пользователь ${login} назначен администратором.`);
             } catch (e) {
               renderUsersList("Ошибка: " + e.message);
@@ -906,19 +976,19 @@ unlisted: true
             if (newName === null) return;
             renderUsersList("Сохранение имени...");
             try {
-              const nextSchema = JSON.parse(JSON.stringify(schema));
-              if (!nextSchema.userNames) nextSchema.userNames = {};
-              if (newName.trim()) {
-                nextSchema.userNames[targetLogin.toLowerCase()] = newName.trim();
-              } else {
-                delete nextSchema.userNames[targetLogin.toLowerCase()];
-              }
-              await saveSchema(nextSchema);
+              await applySchemaMutation(
+                s => {
+                  if (!s.userNames) s.userNames = {};
+                  if (newName.trim()) s.userNames[targetLogin.toLowerCase()] = newName.trim();
+                  else delete s.userNames[targetLogin.toLowerCase()];
+                },
+                `Имя для ${targetLogin} обновлено`,
+                () => renderUsersList("Изменение имени отменено.")
+              );
               if (currentUser && currentUser.login.toLowerCase() === targetLogin.toLowerCase()) {
                 const pillName = document.querySelector("#ej-sec-auth-bar .ej-user-pill span");
                 if (pillName) pillName.textContent = getUserDisplayName(targetLogin);
               }
-              renderView();
               renderUsersList(`Имя для ${targetLogin} обновлено.`);
             } catch (e) {
               renderUsersList("Ошибка: " + e.message);
@@ -932,15 +1002,18 @@ unlisted: true
             const currentlyAdmin = isAdminLogin(targetLogin);
             renderUsersList("Обновление прав...");
             try {
-              const nextSchema = JSON.parse(JSON.stringify(schema));
-              const list = nextSchema.admins || [];
-              if (currentlyAdmin) {
-                nextSchema.admins = list.filter(a => String(a).toLowerCase() !== targetLogin.toLowerCase());
-              } else {
-                nextSchema.admins = [...list, targetLogin];
-              }
-              await saveSchema(nextSchema);
-              renderView();
+              await applySchemaMutation(
+                s => {
+                  const list = s.admins || [];
+                  if (currentlyAdmin) {
+                    s.admins = list.filter(a => String(a).toLowerCase() !== targetLogin.toLowerCase());
+                  } else {
+                    s.admins = [...list, targetLogin];
+                  }
+                },
+                currentlyAdmin ? `Права сняты: ${targetLogin}` : `Назначен админ: ${targetLogin}`,
+                () => renderUsersList("Изменение прав отменено.")
+              );
               renderUsersList(currentlyAdmin
                 ? `Права администратора сняты с ${targetLogin}.`
                 : `${targetLogin} назначен администратором.`);
@@ -955,13 +1028,13 @@ unlisted: true
     renderUsersList();
   }
 
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ГЛАВНЫМИ РАЗДЕЛАМИ ===
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ГЛАВНЫМИ РАЗДЕЛАМИ (МГНОВЕННОЕ СОХРАНЕНИЕ) ===
   function openManageSectionsModal() {
     if (!isAdmin) return;
-    let draft = JSON.parse(JSON.stringify(schema.sections));
 
-    function renderList() {
-      const listHtml = draft.map((item, idx) => {
+    function renderList(statusMsg = "") {
+      const sectionsList = schema.sections || [];
+      const listHtml = sectionsList.map((item, idx) => {
         if (item.type === "group") {
           return `
             <div class="ej-mgr-item ej-mgr-group">
@@ -970,7 +1043,7 @@ unlisted: true
               </div>
               <div class="ej-mgr-btns">
                 <button class="ej-action-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
-                <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === draft.length - 1 ? "disabled" : ""}>↓</button>
+                <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === sectionsList.length - 1 ? "disabled" : ""}>↓</button>
                 <button class="ej-action-btn" data-act="edit" data-idx="${idx}">✎</button>
                 <button class="ej-action-btn ej-danger" data-act="del" data-idx="${idx}">✕</button>
               </div>
@@ -995,7 +1068,7 @@ unlisted: true
             </div>
             <div class="ej-mgr-btns">
               <button class="ej-action-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
-              <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === draft.length - 1 ? "disabled" : ""}>↓</button>
+              <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === sectionsList.length - 1 ? "disabled" : ""}>↓</button>
               <button class="ej-action-btn" data-act="edit" data-idx="${idx}">✎</button>
               <button class="ej-action-btn ej-danger" data-act="del" data-idx="${idx}">✕</button>
             </div>
@@ -1006,95 +1079,146 @@ unlisted: true
       openModal(`
         <div class="ej-editor">
           <h2 class="ej-reader-title">Управление разделами и сеткой</h2>
-          <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
+          <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
             <button id="ej-mgr-add-sec" class="ej-action-btn">+ Добавить раздел</button>
             <button id="ej-mgr-add-grp" class="ej-action-btn">+ Добавить заголовок группы</button>
           </div>
+          <div id="ej-mgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div class="ej-mgr-list">${listHtml || "<p style='color:#9b9890;'>Список пуст.</p>"}</div>
-          <div class="ej-ed-footer" style="margin-top:1.4rem;">
-            <button id="ej-mgr-save-all" class="ej-cta ej-cta-sm">СОХРАНИТЬ СТРУКТУРУ</button>
-            <span id="ej-mgr-msg" style="font-size:0.82rem;color:#b89968;"></span>
-          </div>
         </div>
       `);
 
       document.getElementById("ej-mgr-add-sec").onclick = () => {
-        openSectionForm(null, (newItem) => {
-          draft.push(newItem);
-          renderList();
-        }, renderList);
+        openSectionForm(null, async (newItem) => {
+          renderList("Сохранение раздела...");
+          try {
+            await applySchemaMutation(
+              s => { s.sections.push(newItem); },
+              `Добавлен раздел «${newItem.title}»`,
+              () => renderList("Добавление отменено.")
+            );
+            renderList();
+          } catch (e) {
+            renderList("Ошибка: " + e.message);
+          }
+        }, () => renderList());
       };
 
-      document.getElementById("ej-mgr-add-grp").onclick = () => {
+      document.getElementById("ej-mgr-add-grp").onclick = async () => {
         const grpTitle = prompt("Название группы разделов:");
-        if (grpTitle && grpTitle.trim()) {
-          draft.push({ id: genId("grp"), type: "group", title: grpTitle.trim() });
+        if (!grpTitle || !grpTitle.trim()) return;
+        renderList("Сохранение группы...");
+        try {
+          await applySchemaMutation(
+            s => { s.sections.push({ id: genId("grp"), type: "group", title: grpTitle.trim() }); },
+            `Добавлена группа «${grpTitle.trim()}»`,
+            () => renderList("Добавление отменено.")
+          );
           renderList();
+        } catch (e) {
+          renderList("Ошибка: " + e.message);
         }
       };
 
       document.querySelectorAll(".ej-mgr-btns button").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const idx = Number(btn.getAttribute("data-idx"));
           const act = btn.getAttribute("data-act");
+          const target = (schema.sections || [])[idx];
+          if (!target) return;
+
           if (act === "up" && idx > 0) {
-            [draft[idx - 1], draft[idx]] = [draft[idx], draft[idx - 1]];
-            renderList();
-          } else if (act === "down" && idx < draft.length - 1) {
-            [draft[idx + 1], draft[idx]] = [draft[idx], draft[idx + 1]];
-            renderList();
-          } else if (act === "del") {
-            if (confirm("Удалить этот элемент из сетки?")) {
-              draft.splice(idx, 1);
+            renderList("Перемещение...");
+            try {
+              await applySchemaMutation(
+                s => { [s.sections[idx - 1], s.sections[idx]] = [s.sections[idx], s.sections[idx - 1]]; },
+                "Порядок разделов изменён",
+                () => renderList("Перемещение отменено.")
+              );
               renderList();
+            } catch (e) {
+              renderList("Ошибка: " + e.message);
+            }
+          } else if (act === "down" && idx < (schema.sections || []).length - 1) {
+            renderList("Перемещение...");
+            try {
+              await applySchemaMutation(
+                s => { [s.sections[idx + 1], s.sections[idx]] = [s.sections[idx], s.sections[idx + 1]]; },
+                "Порядок разделов изменён",
+                () => renderList("Перемещение отменено.")
+              );
+              renderList();
+            } catch (e) {
+              renderList("Ошибка: " + e.message);
+            }
+          } else if (act === "del") {
+            renderList("Удаление...");
+            try {
+              await applySchemaMutation(
+                s => { s.sections.splice(idx, 1); },
+                `Удалён элемент «${target.title}»`,
+                () => renderList("Удаление отменено.")
+              );
+              renderList();
+            } catch (e) {
+              renderList("Ошибка: " + e.message);
             }
           } else if (act === "edit") {
-            const target = draft[idx];
             if (target.type === "group") {
               const nextTitle = prompt("Новое название группы:", target.title);
-              if (nextTitle && nextTitle.trim()) {
-                target.title = nextTitle.trim();
+              if (!nextTitle || !nextTitle.trim()) return;
+              renderList("Сохранение...");
+              try {
+                await applySchemaMutation(
+                  s => { s.sections[idx].title = nextTitle.trim(); },
+                  `Группа переименована в «${nextTitle.trim()}»`,
+                  () => renderList("Переименование отменено.")
+                );
                 renderList();
+              } catch (e) {
+                renderList("Ошибка: " + e.message);
               }
             } else {
-              openSectionForm(target, (updated) => {
-                draft[idx] = updated;
-                renderList();
-              }, renderList);
+              openSectionForm(target, async (updated) => {
+                renderList("Сохранение...");
+                try {
+                  await applySchemaMutation(
+                    s => { s.sections[idx] = updated; },
+                    `Раздел «${updated.title}» обновлён`,
+                    () => renderList("Изменения отменены.")
+                  );
+                  renderList();
+                } catch (e) {
+                  renderList("Ошибка: " + e.message);
+                }
+              }, () => renderList());
             }
           }
         };
       });
-
-      document.getElementById("ej-mgr-save-all").onclick = async () => {
-        const msg = document.getElementById("ej-mgr-msg");
-        msg.textContent = "Сохранение структуры...";
-        try {
-          await saveSchema({ admins: schema.admins, userNames: schema.userNames, sections: draft });
-          closeModal();
-          renderView();
-        } catch (e) {
-          msg.textContent = "Ошибка: " + e.message;
-        }
-      };
     }
 
     renderList();
   }
 
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ РАЗДЕЛОМ (ПАПКИ + ЗАПИСИ + НАСТРОЙКИ) ===
-  function openManageSectionModal(section) {
-    if (!isAdmin || !section) return;
-    let draftFolders = JSON.parse(JSON.stringify(section.folders || []));
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ РАЗДЕЛОМ (МГНОВЕННОЕ СОХРАНЕНИЕ) ===
+  function openManageSectionModal(sectionId) {
+    if (!isAdmin || !sectionId) return;
 
-    function renderSectionManager() {
+    function renderSectionManager(statusMsg = "") {
+      const section = (schema.sections || []).find(s => s.id === sectionId);
+      if (!section) {
+        closeModal();
+        return;
+      }
+      const folders = section.folders || [];
       const rootDocs = sortItems(
         allDocs.filter(d => d.sectionId === section.id && !d.folderId),
         "date-desc"
       );
       const totalSectionDocs = allDocs.filter(d => d.sectionId === section.id).length;
 
-      const foldersHtml = draftFolders.map((fld, idx) => {
+      const foldersHtml = folders.map((fld, idx) => {
         const cnt = allDocs.filter(d => d.sectionId === section.id && d.folderId === fld.id).length;
         const subText = fld.link
           ? `Ссылка: ${escapeHtml(fld.link)}`
@@ -1133,71 +1257,126 @@ unlisted: true
         <div class="ej-editor">
           <h2 class="ej-reader-title">Управление разделом: ${escapeHtml(section.title)}</h2>
           <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
-            Папок: ${draftFolders.length} • Всего записей в разделе: ${totalSectionDocs} •
+            Папок: ${folders.length} • Всего записей в разделе: ${totalSectionDocs} •
             ${section.publicWrite ? "Публичное редактирование" : "Только чтение"}
           </div>
-          <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
+          <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
             <button id="ej-fmgr-add" class="ej-action-btn">+ Добавить папку</button>
             <button id="ej-fmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
             <button id="ej-fmgr-settings" class="ej-action-btn">✎ Настроить раздел</button>
           </div>
+          <div id="ej-fmgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Папки раздела</div>
           <div class="ej-mgr-list">${foldersHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Папок пока нет.</p>"}</div>
           <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:1.2rem 0 0.5rem 0;">Записи в корне раздела (${rootDocs.length})</div>
           <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Записей в корне раздела нет.</p>"}</div>
-          <div class="ej-ed-footer" style="margin-top:1.4rem;">
-            <button id="ej-fmgr-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
-            <span id="ej-fmgr-msg" style="font-size:0.82rem;color:#b89968;"></span>
-          </div>
         </div>
       `);
 
       document.getElementById("ej-fmgr-add").onclick = () => {
-        openFolderForm(null, (newFld) => {
-          draftFolders.push(newFld);
-          renderSectionManager();
-        }, renderSectionManager);
+        openFolderForm(null, async (newFld) => {
+          renderSectionManager("Создание папки...");
+          try {
+            await applySchemaMutation(
+              s => {
+                const sec = s.sections.find(x => x.id === sectionId);
+                if (sec) {
+                  if (!sec.folders) sec.folders = [];
+                  sec.folders.push(newFld);
+                }
+              },
+              `Создана папка «${newFld.title}»`,
+              () => renderSectionManager("Создание папки отменено.")
+            );
+            renderSectionManager();
+          } catch (e) {
+            renderSectionManager("Ошибка: " + e.message);
+          }
+        }, () => renderSectionManager());
       };
 
       document.getElementById("ej-fmgr-add-doc").onclick = () => {
-        openDocEditor(null, () => {
-          const fresh = schema.sections.find(s => s.id === section.id);
-          if (fresh) openManageSectionModal(fresh);
-        });
+        openDocEditor(null, () => renderSectionManager());
       };
 
       document.getElementById("ej-fmgr-settings").onclick = () => {
-        const idx = schema.sections.findIndex(s => s.id === section.id);
-        if (idx === -1) return;
-        const currentWithDraft = { ...schema.sections[idx], folders: draftFolders };
-        openSectionForm(currentWithDraft, async (updated) => {
-          const nextSchema = JSON.parse(JSON.stringify(schema));
-          nextSchema.sections[idx] = updated;
-          await saveSchema(nextSchema);
-          closeModal();
-          renderView();
-        }, renderSectionManager);
+        openSectionForm(section, async (updated) => {
+          renderSectionManager("Сохранение настроек...");
+          try {
+            await applySchemaMutation(
+              s => {
+                const idx = s.sections.findIndex(x => x.id === sectionId);
+                if (idx !== -1) s.sections[idx] = updated;
+              },
+              `Настройки раздела «${updated.title}» обновлены`,
+              () => renderSectionManager("Изменения отменены.")
+            );
+            renderSectionManager();
+          } catch (e) {
+            renderSectionManager("Ошибка: " + e.message);
+          }
+        }, () => renderSectionManager());
       };
 
       document.querySelectorAll("[data-fact]").forEach(btn => {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const idx = Number(btn.getAttribute("data-idx"));
           const act = btn.getAttribute("data-fact");
+          const targetFld = folders[idx];
+          if (!targetFld) return;
+
           if (act === "del") {
-            if (confirm("Удалить папку? (Записи внутри останутся в архиве)")) {
-              draftFolders.splice(idx, 1);
+            renderSectionManager("Удаление папки...");
+            try {
+              await applySchemaMutation(
+                s => {
+                  const sec = s.sections.find(x => x.id === sectionId);
+                  if (sec && sec.folders) sec.folders.splice(idx, 1);
+                },
+                `Удалена папка «${targetFld.title}»`,
+                () => renderSectionManager("Удаление папки отменено.")
+              );
               renderSectionManager();
+            } catch (e) {
+              renderSectionManager("Ошибка: " + e.message);
             }
           } else if (act === "edit") {
-            openFolderForm(draftFolders[idx], (updatedFld) => {
-              draftFolders[idx] = updatedFld;
-              renderSectionManager();
-            }, renderSectionManager, () => {
-              if (confirm("Удалить эту папку? (Записи внутри останутся в архиве)")) {
-                draftFolders.splice(idx, 1);
-                renderSectionManager();
+            openFolderForm(
+              targetFld,
+              async (updatedFld) => {
+                renderSectionManager("Сохранение папки...");
+                try {
+                  await applySchemaMutation(
+                    s => {
+                      const sec = s.sections.find(x => x.id === sectionId);
+                      if (sec && sec.folders) sec.folders[idx] = updatedFld;
+                    },
+                    `Папка «${updatedFld.title}» обновлена`,
+                    () => renderSectionManager("Изменения отменены.")
+                  );
+                  renderSectionManager();
+                } catch (e) {
+                  renderSectionManager("Ошибка: " + e.message);
+                }
+              },
+              () => renderSectionManager(),
+              async () => {
+                renderSectionManager("Удаление папки...");
+                try {
+                  await applySchemaMutation(
+                    s => {
+                      const sec = s.sections.find(x => x.id === sectionId);
+                      if (sec && sec.folders) sec.folders.splice(idx, 1);
+                    },
+                    `Удалена папка «${targetFld.title}»`,
+                    () => renderSectionManager("Удаление папки отменено.")
+                  );
+                  renderSectionManager();
+                } catch (e) {
+                  renderSectionManager("Ошибка: " + e.message);
+                }
               }
-            });
+            );
           }
         };
       });
@@ -1209,50 +1388,37 @@ unlisted: true
           const doc = allDocs.find(x => x.id === docId);
           if (!doc) return;
           if (act === "edit") {
-            openDocEditor(doc, () => {
-              const fresh = schema.sections.find(s => s.id === section.id);
-              if (fresh) openManageSectionModal(fresh);
-            });
+            openDocEditor(doc, () => renderSectionManager());
           } else if (act === "del") {
             if (!confirm(`Удалить запись «${doc.title}» безвозвратно?`)) return;
-            const msg = document.getElementById("ej-fmgr-msg");
-            msg.textContent = "Удаление записи...";
+            renderSectionManager("Удаление записи...");
             try {
               await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
               await loadAllData();
-              const freshSec = schema.sections.find(s => s.id === section.id);
-              if (freshSec) openManageSectionModal(freshSec);
+              renderSectionManager();
             } catch (e) {
-              msg.textContent = "Ошибка: " + e.message;
+              renderSectionManager("Ошибка: " + e.message);
             }
           }
         };
       });
-
-      document.getElementById("ej-fmgr-save").onclick = async () => {
-        const msg = document.getElementById("ej-fmgr-msg");
-        msg.textContent = "Сохранение...";
-        try {
-          const nextSchema = JSON.parse(JSON.stringify(schema));
-          const sec = nextSchema.sections.find(s => s.id === section.id);
-          if (sec) sec.folders = draftFolders;
-          await saveSchema(nextSchema);
-          closeModal();
-          renderView();
-        } catch (e) {
-          msg.textContent = "Ошибка: " + e.message;
-        }
-      };
     }
 
     renderSectionManager();
   }
 
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ПАПКОЙ (ВНУТРИ ПАПКИ) ===
-  function openManageSingleFolderModal(section, folder) {
-    if (!isAdmin || !section || !folder) return;
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ПАПКОЙ (МГНОВЕННОЕ СОХРАНЕНИЕ) ===
+  function openManageSingleFolderModal(sectionId, folderId) {
+    if (!isAdmin || !sectionId || !folderId) return;
 
-    function renderFolderView() {
+    function renderFolderView(statusMsg = "") {
+      const section = (schema.sections || []).find(s => s.id === sectionId);
+      const folder = section && (section.folders || []).find(f => f.id === folderId);
+      if (!section || !folder) {
+        closeModal();
+        return;
+      }
+
       const folderDocs = sortItems(
         allDocs.filter(d => d.sectionId === section.id && d.folderId === folder.id),
         "date-desc"
@@ -1280,64 +1446,61 @@ unlisted: true
           <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
             Записей в папке: ${folderDocs.length}${folder.link ? " • Ссылка: " + escapeHtml(folder.link) : ""}
           </div>
-          <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
+          <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
             <button id="ej-sfmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
             <button id="ej-sfmgr-settings" class="ej-action-btn">✎ Настроить папку</button>
           </div>
+          <div id="ej-sfmgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Записи в папке</div>
           <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>В этой папке пока нет записей.</p>"}</div>
-          <div id="ej-sfmgr-msg" style="font-size:0.82rem;color:#b89968;margin-top:0.9rem;"></div>
         </div>
       `);
 
       document.getElementById("ej-sfmgr-add-doc").onclick = () => {
-        openDocEditor(null, () => {
-          const freshSec = schema.sections.find(s => s.id === section.id);
-          const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
-          if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
-        });
+        openDocEditor(null, () => renderFolderView());
       };
 
       document.getElementById("ej-sfmgr-settings").onclick = () => {
         openFolderForm(
           folder,
           async (updatedFld) => {
-            const msg = document.getElementById("ej-fld-msg");
-            if (msg) msg.textContent = "Сохранение...";
+            renderFolderView("Сохранение...");
             try {
-              const nextSchema = JSON.parse(JSON.stringify(schema));
-              const sec = nextSchema.sections.find(s => s.id === section.id);
-              if (sec && sec.folders) {
-                const idx = sec.folders.findIndex(f => f.id === folder.id);
-                if (idx !== -1) sec.folders[idx] = updatedFld;
-              }
-              await saveSchema(nextSchema);
-              renderView();
-              const freshSec = schema.sections.find(s => s.id === section.id);
-              const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
-              if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
-              else closeModal();
+              await applySchemaMutation(
+                s => {
+                  const sec = s.sections.find(x => x.id === sectionId);
+                  if (sec && sec.folders) {
+                    const idx = sec.folders.findIndex(f => f.id === folderId);
+                    if (idx !== -1) sec.folders[idx] = updatedFld;
+                  }
+                },
+                `Папка «${updatedFld.title}» обновлена`,
+                () => renderFolderView("Изменения отменены.")
+              );
+              renderFolderView();
             } catch (e) {
-              if (msg) msg.textContent = "Ошибка: " + e.message;
+              renderFolderView("Ошибка: " + e.message);
             }
           },
-          renderFolderView,
+          () => renderFolderView(),
           async () => {
-            if (!confirm(`Удалить папку «${folder.title}»? (Записи внутри останутся в архиве)`)) return;
-            const msg = document.getElementById("ej-fld-msg");
-            if (msg) msg.textContent = "Удаление папки...";
+            const deletedTitle = folder.title;
+            renderFolderView("Удаление папки...");
             try {
+              const prevSnapshot = JSON.parse(JSON.stringify(schema));
               const nextSchema = JSON.parse(JSON.stringify(schema));
-              const sec = nextSchema.sections.find(s => s.id === section.id);
+              const sec = nextSchema.sections.find(x => x.id === sectionId);
               if (sec && sec.folders) {
-                sec.folders = sec.folders.filter(f => f.id !== folder.id);
+                sec.folders = sec.folders.filter(f => f.id !== folderId);
               }
               await saveSchema(nextSchema);
               activeFolderId = null;
-              closeModal();
+              const modal = document.getElementById("ej-sec-modal");
+              if (modal) modal.style.display = "none";
               renderView();
+              showUndoToast(`Удалена папка «${deletedTitle}»`, prevSnapshot);
             } catch (e) {
-              if (msg) msg.textContent = "Ошибка: " + e.message;
+              renderFolderView("Ошибка: " + e.message);
             }
           }
         );
@@ -1350,23 +1513,16 @@ unlisted: true
           const doc = allDocs.find(x => x.id === docId);
           if (!doc) return;
           if (act === "edit") {
-            openDocEditor(doc, () => {
-              const freshSec = schema.sections.find(s => s.id === section.id);
-              const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
-              if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
-            });
+            openDocEditor(doc, () => renderFolderView());
           } else if (act === "del") {
             if (!confirm(`Удалить запись «${doc.title}» безвозвратно?`)) return;
-            const msg = document.getElementById("ej-sfmgr-msg");
-            msg.textContent = "Удаление записи...";
+            renderFolderView("Удаление записи...");
             try {
               await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
               await loadAllData();
-              const freshSec = schema.sections.find(s => s.id === section.id);
-              const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
-              if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
+              renderFolderView();
             } catch (e) {
-              msg.textContent = "Ошибка: " + e.message;
+              renderFolderView("Ошибка: " + e.message);
             }
           }
         };
@@ -1643,15 +1799,18 @@ unlisted: true
     activeSectionId = null;
     activeFolderId = null;
     currentPage = 1;
+    clearUndoToast();
     if (presenceTimer) clearInterval(presenceTimer);
 
     document.getElementById("ej-sec-back-root").onclick = () => {
+      clearUndoToast();
       activeSectionId = null;
       activeFolderId = null;
       currentPage = 1;
       renderView();
     };
     document.getElementById("ej-sec-back-parent").onclick = () => {
+      clearUndoToast();
       activeFolderId = null;
       currentPage = 1;
       renderView();
@@ -1660,31 +1819,31 @@ unlisted: true
     document.getElementById("ej-sec-manage-btn").onclick = () => {
       if (!activeSectionId) {
         openManageSectionsModal();
+      } else if (activeFolderId) {
+        openManageSingleFolderModal(activeSectionId, activeFolderId);
       } else {
-        const sec = schema.sections.find(s => s.id === activeSectionId);
-        if (!sec) return;
-        if (activeFolderId) {
-          const fld = (sec.folders || []).find(f => f.id === activeFolderId);
-          if (fld) openManageSingleFolderModal(sec, fld);
-        } else {
-          openManageSectionModal(sec);
-        }
+        openManageSectionModal(activeSectionId);
       }
     };
     document.getElementById("ej-sec-new-folder").onclick = () => {
-      const sec = schema.sections.find(s => s.id === activeSectionId);
-      if (!sec) return;
+      const secId = activeSectionId;
+      if (!secId) return;
       openFolderForm(null, async (newFld) => {
         const msg = document.getElementById("ej-fld-msg");
         if (msg) msg.textContent = "Создание папки...";
         try {
-          const nextSchema = JSON.parse(JSON.stringify(schema));
-          const targetSec = nextSchema.sections.find(s => s.id === sec.id);
-          if (!targetSec.folders) targetSec.folders = [];
-          targetSec.folders.push(newFld);
-          await saveSchema(nextSchema);
-          closeModal();
-          renderView();
+          await applySchemaMutation(
+            s => {
+              const targetSec = s.sections.find(x => x.id === secId);
+              if (targetSec) {
+                if (!targetSec.folders) targetSec.folders = [];
+                targetSec.folders.push(newFld);
+              }
+            },
+            `Создана папка «${newFld.title}»`
+          );
+          const modal = document.getElementById("ej-sec-modal");
+          if (modal) modal.style.display = "none";
         } catch (e) {
           if (msg) msg.textContent = "Ошибка: " + e.message;
         }
