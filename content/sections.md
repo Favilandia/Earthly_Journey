@@ -526,13 +526,25 @@ unlisted: true
     isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
   }
 
-  function sortDocs(list, mode) {
+  function sortItems(list, mode) {
     const arr = [...list];
     arr.sort((a, b) => {
-      if (mode === "date-asc") return new Date(a.updatedAt) - new Date(b.updatedAt);
-      if (mode === "name-asc") return a.title.localeCompare(b.title, "ru", { sensitivity: "base" });
-      if (mode === "name-desc") return b.title.localeCompare(a.title, "ru", { sensitivity: "base" });
-      return new Date(b.updatedAt) - new Date(a.updatedAt);
+      if (mode === "date-asc") {
+        const ta = a.updatedAt || a.createdAt || 0;
+        const tb = b.updatedAt || b.createdAt || 0;
+        if (ta !== tb) return new Date(ta) - new Date(tb);
+        return String(a.id).localeCompare(String(b.id));
+      }
+      if (mode === "name-asc") {
+        return String(a.title || "").localeCompare(String(b.title || ""), "ru", { numeric: true, sensitivity: "base" });
+      }
+      if (mode === "name-desc") {
+        return String(b.title || "").localeCompare(String(a.title || ""), "ru", { numeric: true, sensitivity: "base" });
+      }
+      const ta = a.updatedAt || a.createdAt || 0;
+      const tb = b.updatedAt || b.createdAt || 0;
+      if (ta !== tb) return new Date(tb) - new Date(ta);
+      return String(b.id).localeCompare(String(a.id));
     });
     return arr;
   }
@@ -609,7 +621,10 @@ unlisted: true
       if (newDocBtn) newDocBtn.style.display = "none";
       if (pagEl) pagEl.style.display = "none";
       if (usersBtn) usersBtn.style.display = currentUser ? "inline-block" : "none";
-      if (manageBtn) manageBtn.style.display = isAdmin ? "inline-block" : "none";
+      if (manageBtn) {
+        manageBtn.textContent = "⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ";
+        manageBtn.style.display = isAdmin ? "inline-flex" : "none";
+      }
       if (titleEl) titleEl.textContent = "Разделы";
       if (subEl) subEl.textContent = "АРХИВ И ПРОСТРАНСТВА ПУТИ";
 
@@ -660,19 +675,22 @@ unlisted: true
 
       const writable = canWriteToSection(currentSection);
 
-      if (backRootBtn) backRootBtn.style.display = "inline-block";
-      if (backParentBtn) backParentBtn.style.display = currentFolder ? "inline-block" : "none";
+      if (backRootBtn) backRootBtn.style.display = "inline-flex";
+      if (backParentBtn) backParentBtn.style.display = currentFolder ? "inline-flex" : "none";
       if (usersBtn) usersBtn.style.display = "none";
-      if (manageBtn) manageBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
+      if (manageBtn) {
+        manageBtn.textContent = currentFolder ? "⚙ УПРАВЛЕНИЕ ПАПКОЙ" : "⚙ УПРАВЛЕНИЕ РАЗДЕЛОМ";
+        manageBtn.style.display = isAdmin ? "inline-flex" : "none";
+      }
       if (sortBox) sortBox.style.display = "flex";
-      if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
+      if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-flex" : "none";
       if (newDocBtn) newDocBtn.style.display = writable ? "inline-flex" : "none";
 
       if (titleEl) titleEl.textContent = currentFolder ? currentFolder.title : currentSection.title;
       if (subEl) {
         const accessLabel = currentSection.publicWrite ? "ПУБЛИЧНЫЙ РАЗДЕЛ" : "ТОЛЬКО ЧТЕНИЕ";
         subEl.textContent = currentFolder
-          ? `${currentSection.title.toUpperCase()} • ПАПКА`
+          ? `${currentSection.title.toUpperCase()} • ПАПКА${currentFolder.desc ? " • " + currentFolder.desc.toUpperCase() : ""}`
           : `${accessLabel}${currentSection.desc ? " • " + currentSection.desc.toUpperCase() : ""}`;
       }
 
@@ -681,9 +699,10 @@ unlisted: true
         d.sectionId === currentSection.id &&
         (currentFolder ? d.folderId === currentFolder.id : !d.folderId)
       );
-      const sortedDocs = sortDocs(sectionDocs, sortMode);
+      const sortedDocs = sortItems(sectionDocs, sortMode);
 
-      const visibleFolders = currentFolder ? [] : folders;
+      const rawFolders = currentFolder ? [] : folders;
+      const visibleFolders = sortItems(rawFolders, sortMode);
       const totalItems = visibleFolders.length + sortedDocs.length;
 
       if (status) {
@@ -1063,14 +1082,19 @@ unlisted: true
     renderList();
   }
 
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ПАПКАМИ И НАСТРОЙКАМИ ВНУТРИ РАЗДЕЛА ===
-  function openManageFoldersModal(section) {
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ РАЗДЕЛОМ (ПАПКИ + ЗАПИСИ + НАСТРОЙКИ) ===
+  function openManageSectionModal(section) {
     if (!isAdmin || !section) return;
     let draftFolders = JSON.parse(JSON.stringify(section.folders || []));
 
-    function renderFolderManager() {
+    function renderSectionManager() {
+      const rootDocs = sortItems(
+        allDocs.filter(d => d.sectionId === section.id && !d.folderId),
+        "date-desc"
+      );
       const totalSectionDocs = allDocs.filter(d => d.sectionId === section.id).length;
-      const listHtml = draftFolders.map((fld, idx) => {
+
+      const foldersHtml = draftFolders.map((fld, idx) => {
         const cnt = allDocs.filter(d => d.sectionId === section.id && d.folderId === fld.id).length;
         const subText = fld.link
           ? `Ссылка: ${escapeHtml(fld.link)}`
@@ -1078,7 +1102,7 @@ unlisted: true
         return `
           <div class="ej-mgr-item">
             <div class="ej-mgr-info">
-              <div><strong>${escapeHtml(fld.title)}</strong></div>
+              <div><strong>❖ ${escapeHtml(fld.title)}</strong></div>
               <div style="font-size:0.78rem;color:#9b9890;">${subText}</div>
             </div>
             <div class="ej-mgr-btns">
@@ -1091,18 +1115,38 @@ unlisted: true
         `;
       }).join("");
 
+      const docsHtml = rootDocs.map(doc => {
+        const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
+        return `
+          <div class="ej-mgr-item">
+            <div class="ej-mgr-info">
+              <div><strong>${escapeHtml(doc.title)}</strong></div>
+              <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
+            </div>
+            <div class="ej-mgr-btns">
+              <button class="ej-action-btn" data-dact="edit" data-doc-id="${escapeHtml(doc.id)}">✎</button>
+              <button class="ej-action-btn ej-danger" data-dact="del" data-doc-id="${escapeHtml(doc.id)}">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
       openModal(`
         <div class="ej-editor">
-          <h2 class="ej-reader-title">Управление: ${escapeHtml(section.title)}</h2>
+          <h2 class="ej-reader-title">Управление разделом: ${escapeHtml(section.title)}</h2>
           <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
             Папок: ${draftFolders.length} • Всего записей в разделе: ${totalSectionDocs} •
             ${section.publicWrite ? "Публичное редактирование" : "Только чтение"}
           </div>
           <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
             <button id="ej-fmgr-add" class="ej-action-btn">+ Добавить папку</button>
+            <button id="ej-fmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
             <button id="ej-fmgr-settings" class="ej-action-btn">✎ Настроить раздел</button>
           </div>
-          <div class="ej-mgr-list">${listHtml || "<p style='color:#9b9890;'>В этом разделе пока нет папок.</p>"}</div>
+          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Папки раздела</div>
+          <div class="ej-mgr-list">${foldersHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Папок пока нет.</p>"}</div>
+          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:1.2rem 0 0.5rem 0;">Записи в корне раздела (${rootDocs.length})</div>
+          <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Записей в корне раздела нет.</p>"}</div>
           <div class="ej-ed-footer" style="margin-top:1.4rem;">
             <button id="ej-fmgr-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
             <span id="ej-fmgr-msg" style="font-size:0.82rem;color:#b89968;"></span>
@@ -1113,8 +1157,12 @@ unlisted: true
       document.getElementById("ej-fmgr-add").onclick = () => {
         openFolderForm(null, (newFld) => {
           draftFolders.push(newFld);
-          renderFolderManager();
-        }, renderFolderManager);
+          renderSectionManager();
+        }, renderSectionManager);
+      };
+
+      document.getElementById("ej-fmgr-add-doc").onclick = () => {
+        openDocEditor(null, () => openManageSectionModal(schema.sections.find(s => s.id === section.id)));
       };
 
       document.getElementById("ej-fmgr-settings").onclick = () => {
@@ -1127,7 +1175,7 @@ unlisted: true
           await saveSchema(nextSchema);
           closeModal();
           renderView();
-        }, renderFolderManager);
+        }, renderSectionManager);
       };
 
       document.querySelectorAll("[data-fact]").forEach(btn => {
@@ -1136,20 +1184,49 @@ unlisted: true
           const act = btn.getAttribute("data-fact");
           if (act === "up" && idx > 0) {
             [draftFolders[idx - 1], draftFolders[idx]] = [draftFolders[idx], draftFolders[idx - 1]];
-            renderFolderManager();
+            renderSectionManager();
           } else if (act === "down" && idx < draftFolders.length - 1) {
             [draftFolders[idx + 1], draftFolders[idx]] = [draftFolders[idx], draftFolders[idx + 1]];
-            renderFolderManager();
+            renderSectionManager();
           } else if (act === "del") {
             if (confirm("Удалить папку? (Записи внутри останутся в архиве)")) {
               draftFolders.splice(idx, 1);
-              renderFolderManager();
+              renderSectionManager();
             }
           } else if (act === "edit") {
             openFolderForm(draftFolders[idx], (updatedFld) => {
               draftFolders[idx] = updatedFld;
-              renderFolderManager();
-            }, renderFolderManager);
+              renderSectionManager();
+            }, renderSectionManager, () => {
+              if (confirm("Удалить эту папку? (Записи внутри останутся в архиве)")) {
+                draftFolders.splice(idx, 1);
+                renderSectionManager();
+              }
+            });
+          }
+        };
+      });
+
+      document.querySelectorAll("[data-dact]").forEach(btn => {
+        btn.onclick = async () => {
+          const docId = btn.getAttribute("data-doc-id");
+          const act = btn.getAttribute("data-dact");
+          const doc = allDocs.find(x => x.id === docId);
+          if (!doc) return;
+          if (act === "edit") {
+            openDocEditor(doc, () => openManageSectionModal(schema.sections.find(s => s.id === section.id)));
+          } else if (act === "del") {
+            if (!confirm(`Удалить запись «${doc.title}» безвозвратно?`)) return;
+            const msg = document.getElementById("ej-fmgr-msg");
+            msg.textContent = "Удаление записи...";
+            try {
+              await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+              await loadAllData();
+              const freshSec = schema.sections.find(s => s.id === section.id);
+              if (freshSec) openManageSectionModal(freshSec);
+            } catch (e) {
+              msg.textContent = "Ошибка: " + e.message;
+            }
           }
         };
       });
@@ -1170,7 +1247,135 @@ unlisted: true
       };
     }
 
-    renderFolderManager();
+    renderSectionManager();
+  }
+
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ПАПКОЙ (ВНУТРИ ПАПКИ) ===
+  function openManageSingleFolderModal(section, folder) {
+    if (!isAdmin || !section || !folder) return;
+
+    function renderFolderView() {
+      const folderDocs = sortItems(
+        allDocs.filter(d => d.sectionId === section.id && d.folderId === folder.id),
+        "date-desc"
+      );
+
+      const docsHtml = folderDocs.map(doc => {
+        const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
+        return `
+          <div class="ej-mgr-item">
+            <div class="ej-mgr-info">
+              <div><strong>${escapeHtml(doc.title)}</strong></div>
+              <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
+            </div>
+            <div class="ej-mgr-btns">
+              <button class="ej-action-btn" data-fdact="edit" data-doc-id="${escapeHtml(doc.id)}">✎</button>
+              <button class="ej-action-btn ej-danger" data-fdact="del" data-doc-id="${escapeHtml(doc.id)}">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      openModal(`
+        <div class="ej-editor">
+          <h2 class="ej-reader-title">Управление папкой: ${escapeHtml(folder.title)}</h2>
+          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
+            Записей в папке: ${folderDocs.length}${folder.link ? " • Ссылка: " + escapeHtml(folder.link) : ""}
+          </div>
+          <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
+            <button id="ej-sfmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
+            <button id="ej-sfmgr-settings" class="ej-action-btn">✎ Настроить папку</button>
+          </div>
+          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Записи в папке</div>
+          <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>В этой папке пока нет записей.</p>"}</div>
+          <div id="ej-sfmgr-msg" style="font-size:0.82rem;color:#b89968;margin-top:0.9rem;"></div>
+        </div>
+      `);
+
+      document.getElementById("ej-sfmgr-add-doc").onclick = () => {
+        openDocEditor(null, () => {
+          const freshSec = schema.sections.find(s => s.id === section.id);
+          const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
+          if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
+        });
+      };
+
+      document.getElementById("ej-sfmgr-settings").onclick = () => {
+        openFolderForm(
+          folder,
+          async (updatedFld) => {
+            const msg = document.getElementById("ej-fld-msg");
+            if (msg) msg.textContent = "Сохранение...";
+            try {
+              const nextSchema = JSON.parse(JSON.stringify(schema));
+              const sec = nextSchema.sections.find(s => s.id === section.id);
+              if (sec && sec.folders) {
+                const idx = sec.folders.findIndex(f => f.id === folder.id);
+                if (idx !== -1) sec.folders[idx] = updatedFld;
+              }
+              await saveSchema(nextSchema);
+              renderView();
+              const freshSec = schema.sections.find(s => s.id === section.id);
+              const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
+              if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
+              else closeModal();
+            } catch (e) {
+              if (msg) msg.textContent = "Ошибка: " + e.message;
+            }
+          },
+          renderFolderView,
+          async () => {
+            if (!confirm(`Удалить папку «${folder.title}»? (Записи внутри останутся в архиве)`)) return;
+            const msg = document.getElementById("ej-fld-msg");
+            if (msg) msg.textContent = "Удаление папки...";
+            try {
+              const nextSchema = JSON.parse(JSON.stringify(schema));
+              const sec = nextSchema.sections.find(s => s.id === section.id);
+              if (sec && sec.folders) {
+                sec.folders = sec.folders.filter(f => f.id !== folder.id);
+              }
+              await saveSchema(nextSchema);
+              activeFolderId = null;
+              closeModal();
+              renderView();
+            } catch (e) {
+              if (msg) msg.textContent = "Ошибка: " + e.message;
+            }
+          }
+        );
+      };
+
+      document.querySelectorAll("[data-fdact]").forEach(btn => {
+        btn.onclick = async () => {
+          const docId = btn.getAttribute("data-doc-id");
+          const act = btn.getAttribute("data-fdact");
+          const doc = allDocs.find(x => x.id === docId);
+          if (!doc) return;
+          if (act === "edit") {
+            openDocEditor(doc, () => {
+              const freshSec = schema.sections.find(s => s.id === section.id);
+              const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
+              if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
+            });
+          } else if (act === "del") {
+            if (!confirm(`Удалить запись «${doc.title}» безвозвратно?`)) return;
+            const msg = document.getElementById("ej-sfmgr-msg");
+            msg.textContent = "Удаление записи...";
+            try {
+              await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+              await loadAllData();
+              const freshSec = schema.sections.find(s => s.id === section.id);
+              const freshFld = freshSec && (freshSec.folders || []).find(f => f.id === folder.id);
+              if (freshSec && freshFld) openManageSingleFolderModal(freshSec, freshFld);
+            } catch (e) {
+              msg.textContent = "Ошибка: " + e.message;
+            }
+          }
+        };
+      });
+    }
+
+    renderFolderView();
   }
 
   function openSectionForm(existing, onDone, onCancel) {
@@ -1242,24 +1447,26 @@ unlisted: true
     };
   }
 
-  // === ФОРМА СОЗДАНИЯ / РЕДАКТИРОВАНИЯ ПАПКИ (СО ССЫЛКОЙ) ===
-  function openFolderForm(existing, onDone, onCancel) {
+  // === ФОРМА СОЗДАНИЯ / НАСТРОЙКИ ПАПКИ ===
+  function openFolderForm(existing, onDone, onCancel, onDelete = null) {
     const fld = existing || {
       id: genId("fld"),
       title: "",
       desc: "",
-      link: ""
+      link: "",
+      createdAt: new Date().toISOString()
     };
 
     openModal(`
       <div class="ej-editor">
-        <h2 class="ej-reader-title">${existing ? "Редактировать папку" : "Новая папка"}</h2>
+        <h2 class="ej-reader-title">${existing ? "Настроить папку" : "Новая папка"}</h2>
         <input type="text" id="ej-fld-title" class="ej-ed-input" placeholder="Название папки" value="${escapeHtml(fld.title)}" />
         <input type="text" id="ej-fld-desc" class="ej-ed-input" placeholder="Описание (необязательно)" value="${escapeHtml(fld.desc || "")}" />
         <input type="text" id="ej-fld-link" class="ej-ed-input" placeholder="Ссылка на функционал (оставь пустым для обычной папки, например /constellations)" value="${escapeHtml(fld.link || "")}" />
-        <div class="ej-ed-footer">
+        <div class="ej-ed-footer" style="flex-wrap:wrap;">
           <button id="ej-fld-ok" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
           ${onCancel ? `<button id="ej-fld-cancel" class="ej-action-btn">Отмена</button>` : ""}
+          ${onDelete ? `<button id="ej-fld-del" class="ej-action-btn ej-danger">Удалить папку</button>` : ""}
           <span id="ej-fld-msg" style="font-size:0.82rem;color:#b89968;"></span>
         </div>
       </div>
@@ -1267,6 +1474,9 @@ unlisted: true
 
     if (onCancel) {
       document.getElementById("ej-fld-cancel").onclick = onCancel;
+    }
+    if (onDelete) {
+      document.getElementById("ej-fld-del").onclick = onDelete;
     }
 
     document.getElementById("ej-fld-ok").onclick = async () => {
@@ -1324,7 +1534,7 @@ unlisted: true
     }
   }
 
-  function openDocEditor(existing = null) {
+  function openDocEditor(existing = null, onAfterSave = null) {
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новая запись"}</h2>
@@ -1332,10 +1542,15 @@ unlisted: true
         <textarea id="ej-sdoc-body" class="ej-ed-textarea" placeholder="Текст документа... Поддерживается Markdown (**жирный**, *курсив*, ## заголовки, > цитаты, ссылки).">${existing ? escapeHtml(existing.body) : ""}</textarea>
         <div class="ej-ed-footer">
           <button id="ej-sdoc-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
+          ${onAfterSave ? `<button id="ej-sdoc-cancel" class="ej-action-btn">Отмена</button>` : ""}
           <span id="ej-sdoc-msg" style="font-size:0.82rem;color:#b89968;"></span>
         </div>
       </div>
     `);
+
+    if (onAfterSave) {
+      document.getElementById("ej-sdoc-cancel").onclick = onAfterSave;
+    }
 
     document.getElementById("ej-sdoc-save").onclick = async () => {
       const title = document.getElementById("ej-sdoc-title").value.trim();
@@ -1378,6 +1593,7 @@ unlisted: true
         closeModal();
         currentPage = 1;
         await loadAllData();
+        if (onAfterSave) onAfterSave();
       } catch (e) {
         msg.textContent = "Ошибка: " + e.message;
       }
@@ -1409,7 +1625,13 @@ unlisted: true
         openManageSectionsModal();
       } else {
         const sec = schema.sections.find(s => s.id === activeSectionId);
-        if (sec) openManageFoldersModal(sec);
+        if (!sec) return;
+        if (activeFolderId) {
+          const fld = (sec.folders || []).find(f => f.id === activeFolderId);
+          if (fld) openManageSingleFolderModal(sec, fld);
+        } else {
+          openManageSectionModal(sec);
+        }
       }
     };
     document.getElementById("ej-sec-new-folder").onclick = () => {
