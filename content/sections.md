@@ -620,7 +620,7 @@ unlisted: true
       if (newFolderBtn) newFolderBtn.style.display = "none";
       if (newDocBtn) newDocBtn.style.display = "none";
       if (pagEl) pagEl.style.display = "none";
-      if (usersBtn) usersBtn.style.display = currentUser ? "inline-block" : "none";
+      if (usersBtn) usersBtn.style.display = currentUser ? "inline-flex" : "none";
       if (manageBtn) {
         manageBtn.textContent = "⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ";
         manageBtn.style.display = isAdmin ? "inline-flex" : "none";
@@ -1106,10 +1106,8 @@ unlisted: true
               <div style="font-size:0.78rem;color:#9b9890;">${subText}</div>
             </div>
             <div class="ej-mgr-btns">
-              <button class="ej-action-btn" data-fact="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
-              <button class="ej-action-btn" data-fact="down" data-idx="${idx}" ${idx === draftFolders.length - 1 ? "disabled" : ""}>↓</button>
-              <button class="ej-action-btn" data-fact="edit" data-idx="${idx}">✎</button>
-              <button class="ej-action-btn ej-danger" data-fact="del" data-idx="${idx}">✕</button>
+              <button class="ej-action-btn" data-fact="edit" data-idx="${idx}" title="Редактировать папку">✎</button>
+              <button class="ej-action-btn ej-danger" data-fact="del" data-idx="${idx}" title="Удалить папку">✕</button>
             </div>
           </div>
         `;
@@ -1124,8 +1122,8 @@ unlisted: true
               <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
             </div>
             <div class="ej-mgr-btns">
-              <button class="ej-action-btn" data-dact="edit" data-doc-id="${escapeHtml(doc.id)}">✎</button>
-              <button class="ej-action-btn ej-danger" data-dact="del" data-doc-id="${escapeHtml(doc.id)}">✕</button>
+              <button class="ej-action-btn" data-dact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать запись">✎</button>
+              <button class="ej-action-btn ej-danger" data-dact="del" data-doc-id="${escapeHtml(doc.id)}" title="Удалить запись">✕</button>
             </div>
           </div>
         `;
@@ -1162,7 +1160,10 @@ unlisted: true
       };
 
       document.getElementById("ej-fmgr-add-doc").onclick = () => {
-        openDocEditor(null, () => openManageSectionModal(schema.sections.find(s => s.id === section.id)));
+        openDocEditor(null, () => {
+          const fresh = schema.sections.find(s => s.id === section.id);
+          if (fresh) openManageSectionModal(fresh);
+        });
       };
 
       document.getElementById("ej-fmgr-settings").onclick = () => {
@@ -1182,13 +1183,7 @@ unlisted: true
         btn.onclick = () => {
           const idx = Number(btn.getAttribute("data-idx"));
           const act = btn.getAttribute("data-fact");
-          if (act === "up" && idx > 0) {
-            [draftFolders[idx - 1], draftFolders[idx]] = [draftFolders[idx], draftFolders[idx - 1]];
-            renderSectionManager();
-          } else if (act === "down" && idx < draftFolders.length - 1) {
-            [draftFolders[idx + 1], draftFolders[idx]] = [draftFolders[idx], draftFolders[idx + 1]];
-            renderSectionManager();
-          } else if (act === "del") {
+          if (act === "del") {
             if (confirm("Удалить папку? (Записи внутри останутся в архиве)")) {
               draftFolders.splice(idx, 1);
               renderSectionManager();
@@ -1214,7 +1209,10 @@ unlisted: true
           const doc = allDocs.find(x => x.id === docId);
           if (!doc) return;
           if (act === "edit") {
-            openDocEditor(doc, () => openManageSectionModal(schema.sections.find(s => s.id === section.id)));
+            openDocEditor(doc, () => {
+              const fresh = schema.sections.find(s => s.id === section.id);
+              if (fresh) openManageSectionModal(fresh);
+            });
           } else if (act === "del") {
             if (!confirm(`Удалить запись «${doc.title}» безвозвратно?`)) return;
             const msg = document.getElementById("ej-fmgr-msg");
@@ -1269,8 +1267,8 @@ unlisted: true
               <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
             </div>
             <div class="ej-mgr-btns">
-              <button class="ej-action-btn" data-fdact="edit" data-doc-id="${escapeHtml(doc.id)}">✎</button>
-              <button class="ej-action-btn ej-danger" data-fdact="del" data-doc-id="${escapeHtml(doc.id)}">✕</button>
+              <button class="ej-action-btn" data-fdact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать запись">✎</button>
+              <button class="ej-action-btn ej-danger" data-fdact="del" data-doc-id="${escapeHtml(doc.id)}" title="Удалить запись">✕</button>
             </div>
           </div>
         `;
@@ -1495,7 +1493,7 @@ unlisted: true
     };
   }
 
-  // === ЧТЕНИЕ И РЕДАКТИРОВАНИЕ ДОКУМЕНТОВ ===
+  // === ЧТЕНИЕ И РЕДАКТИРОВАНИЕ ДОКУМЕНТОВ (С ПЕРЕНОСОМ) ===
   function openReader(doc, section) {
     const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
     const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
@@ -1511,7 +1509,7 @@ unlisted: true
         <h2 class="ej-reader-title">${escapeHtml(doc.title)}</h2>
         ${canModify ? `
           <div class="ej-owner-actions">
-            <button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать</button>
+            <button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать / Перенести</button>
             <button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button>
           </div>
         ` : ""}
@@ -1535,10 +1533,33 @@ unlisted: true
   }
 
   function openDocEditor(existing = null, onAfterSave = null) {
+    const initialSecId = existing ? existing.sectionId : activeSectionId;
+    const initialFldId = existing ? (existing.folderId || "") : (activeFolderId || "");
+
+    const availableSections = (schema.sections || []).filter(s =>
+      s.type !== "group" &&
+      !s.link &&
+      (isAdmin || s.publicWrite || s.id === initialSecId)
+    );
+
+    const secOptionsHtml = availableSections.map(s =>
+      `<option value="${escapeHtml(s.id)}" ${s.id === initialSecId ? "selected" : ""}>${escapeHtml(s.title)}</option>`
+    ).join("");
+
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новая запись"}</h2>
         <input type="text" id="ej-sdoc-title" class="ej-ed-input" placeholder="Заголовок записи" value="${existing ? escapeHtml(existing.title) : ""}" />
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:0.9rem;">
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.35rem;">Раздел</label>
+            <select id="ej-sdoc-sec" class="ej-const-select" style="width:100%;">${secOptionsHtml}</select>
+          </div>
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.35rem;">Папка</label>
+            <select id="ej-sdoc-fld" class="ej-const-select" style="width:100%;"></select>
+          </div>
+        </div>
         <textarea id="ej-sdoc-body" class="ej-ed-textarea" placeholder="Текст документа... Поддерживается Markdown (**жирный**, *курсив*, ## заголовки, > цитаты, ссылки).">${existing ? escapeHtml(existing.body) : ""}</textarea>
         <div class="ej-ed-footer">
           <button id="ej-sdoc-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
@@ -1547,6 +1568,22 @@ unlisted: true
         </div>
       </div>
     `);
+
+    const secSelect = document.getElementById("ej-sdoc-sec");
+    const fldSelect = document.getElementById("ej-sdoc-fld");
+
+    function populateFolderSelect(targetSecId, selectedFldId = "") {
+      const sec = (schema.sections || []).find(s => s.id === targetSecId);
+      const folders = (sec && sec.folders) ? sec.folders.filter(f => !f.link) : [];
+      fldSelect.innerHTML =
+        `<option value="">Корень раздела (без папки)</option>` +
+        folders.map(f =>
+          `<option value="${escapeHtml(f.id)}" ${f.id === selectedFldId ? "selected" : ""}>❖ ${escapeHtml(f.title)}</option>`
+        ).join("");
+    }
+
+    populateFolderSelect(secSelect.value, initialFldId);
+    secSelect.onchange = () => populateFolderSelect(secSelect.value, "");
 
     if (onAfterSave) {
       document.getElementById("ej-sdoc-cancel").onclick = onAfterSave;
@@ -1568,8 +1605,8 @@ unlisted: true
 
       msg.textContent = "Сохранение...";
       try {
-        const secId = existing ? existing.sectionId : activeSectionId;
-        const fldId = existing ? existing.folderId : activeFolderId;
+        const secId = secSelect.value || initialSecId;
+        const fldId = fldSelect.value || "";
         const packedBody = packDocBody(secId, fldId, rawText);
 
         if (existing) {
