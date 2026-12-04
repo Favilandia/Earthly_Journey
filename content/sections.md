@@ -33,7 +33,7 @@ unlisted: true
 </div>
 </div>
 <div class="ej-toolbar-right">
-<button id="ej-sec-new-folder" class="ej-action-btn" style="display:none;">+ СОЗДАТЬ ПАПКУ</button>
+<button id="ej-sec-new-folder" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ПАПКУ</button>
 <button id="ej-sec-new-doc" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
 </div>
 </div>

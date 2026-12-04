@@ -1050,3 +1050,25 @@ body[data-slug="constellations"]::after {
   color: #a8dfb8;
   background: rgba(130, 200, 150, 0.1);
 }
+
+/* === Выравнивание кнопок и отступ до сортировки === */
+.ej-toolbar-left .ej-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  line-height: 1;
+  box-sizing: border-box;
+}
+
+.ej-toolbar-left .ej-sort-box {
+  margin-left: 0.9rem;
+}
+
+@media (max-width: 640px) {
+  .ej-toolbar-left .ej-sort-box {
+    margin-left: 0;
+    margin-top: 0.35rem;
+    width: 100%;
+  }
+}
