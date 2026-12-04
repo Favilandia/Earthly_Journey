@@ -9,12 +9,6 @@ unlisted: true
 <div id="ej-sec-auth-bar" class="ej-auth-bar"></div>
 </div>
 <main class="ej-const-wrap">
-<div id="ej-sec-nav-wrap" class="ej-author-back-wrap" style="display:none;">
-<button id="ej-sec-back-root" class="ej-action-btn">← ВСЕ РАЗДЕЛЫ</button>
-<button id="ej-sec-back-parent" class="ej-action-btn" style="display:none;">← НАЗАД В РАЗДЕЛ</button>
-<button id="ej-sec-new-folder" class="ej-action-btn" style="display:none;">+ ПОДПАПКА</button>
-<button id="ej-sec-edit-current" class="ej-action-btn" style="display:none;">✎ НАСТРОИТЬ РАЗДЕЛ</button>
-</div>
 <div class="ej-small-star">✦</div>
 <div class="ej-title-wrap">
 <span class="ej-line"></span>
@@ -23,6 +17,11 @@ unlisted: true
 </div>
 <div id="ej-sec-subtitle" class="ej-subtitle">АРХИВ И ПРОСТРАНСТВА ПУТИ</div>
 <div id="ej-sec-toolbar" class="ej-const-toolbar">
+<div class="ej-toolbar-left">
+<button id="ej-sec-back-root" class="ej-action-btn" style="display:none;">← ВСЕ РАЗДЕЛЫ</button>
+<button id="ej-sec-back-parent" class="ej-action-btn" style="display:none;">← НАЗАД В РАЗДЕЛ</button>
+<button id="ej-sec-users-btn" class="ej-action-btn" style="display:none;">✦ УЧАСТНИКИ</button>
+<button id="ej-sec-manage-btn" class="ej-action-btn" style="display:none;">⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ</button>
 <div id="ej-sec-sort-box" class="ej-sort-box" style="display:none;">
 <label for="ej-sec-sort" class="ej-sort-label">Сортировка:</label>
 <select id="ej-sec-sort" class="ej-const-select">
@@ -32,9 +31,9 @@ unlisted: true
 <option value="name-desc">По названию (Я → А)</option>
 </select>
 </div>
-<div class="ej-sec-toolbar-actions">
-<button id="ej-sec-users-btn" class="ej-action-btn" style="display:none;">✦ УЧАСТНИКИ</button>
-<button id="ej-sec-manage-btn" class="ej-action-btn" style="display:none;">⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ</button>
+</div>
+<div class="ej-toolbar-right">
+<button id="ej-sec-new-folder" class="ej-action-btn" style="display:none;">+ СОЗДАТЬ ПАПКУ</button>
 <button id="ej-sec-new-doc" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
 </div>
 </div>
@@ -59,14 +58,15 @@ unlisted: true
   const PRESENCE_TITLE = "__user_presence__";
   const META_TITLE = "__constellation_meta__";
   const PAGE_SIZE = 12;
+  const IGNORED_BOTS = new Set(["giscus", "github-actions", "dependabot"]);
 
   const DEFAULT_SCHEMA = {
     admins: [],
+    userNames: {},
     sections: [
       {
         id: "sec_constellations",
         type: "section",
-        num: "I",
         title: "Созвездия",
         desc: "Личные пространства, дневники, сны и свидетельства Звёздных.",
         span: 2,
@@ -82,7 +82,6 @@ unlisted: true
   let repoId = null;
   let targetCategoryId = null;
   let schemaDiscussionId = null;
-  let schemaAuthor = null;
   let myOwnSchemaId = null;
   let schema = JSON.parse(JSON.stringify(DEFAULT_SCHEMA));
   let allDocs = [];
@@ -110,6 +109,14 @@ unlisted: true
     return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
 
+  function isBotAccount(login) {
+    const lower = String(login || "").toLowerCase();
+    if (!lower || lower === "unknown") return true;
+    if (IGNORED_BOTS.has(lower)) return true;
+    if (lower.endsWith("[bot]") || lower.endsWith("-bot")) return true;
+    return false;
+  }
+
   function isOwnerLogin(login) {
     return String(login || "").toLowerCase() === OWNER.toLowerCase();
   }
@@ -119,6 +126,12 @@ unlisted: true
     if (isOwnerLogin(login)) return true;
     const lower = String(login).toLowerCase();
     return (schema.admins || []).some(a => String(a).toLowerCase() === lower);
+  }
+
+  function getUserDisplayName(login) {
+    if (!login) return "";
+    const custom = schema.userNames && schema.userNames[String(login).toLowerCase()];
+    return custom ? custom : login;
   }
 
   function formatLastSeen(isoDate) {
@@ -206,7 +219,7 @@ unlisted: true
       bar.innerHTML = `
         <div class="ej-user-pill">
           <img src="${escapeHtml(currentUser.avatar_url)}" alt="" />
-          <span>${escapeHtml(currentUser.login)}</span>
+          <span>${escapeHtml(getUserDisplayName(currentUser.login))}</span>
           <button id="ej-sec-logout" title="Выйти">Выйти</button>
         </div>
       `;
@@ -226,7 +239,7 @@ unlisted: true
   }
 
   function upsertUserRecord(login, avatar, lastSeen, isPresenceRecord = false) {
-    if (!login || login === "unknown") return;
+    if (isBotAccount(login)) return;
     const key = login.toLowerCase();
     const existing = usersDirectory.get(key) || {
       login,
@@ -258,7 +271,7 @@ unlisted: true
 
     if (!force && existing && existing.hasPresence && existing.lastSeen) {
       const age = Date.now() - new Date(existing.lastSeen).getTime();
-      if (age < 2 * 60 * 1000) return;
+      if (age < 90 * 1000) return;
     }
 
     try {
@@ -359,7 +372,6 @@ unlisted: true
       }
 
       schemaDiscussionId = null;
-      schemaAuthor = null;
       myOwnSchemaId = null;
       allDocs = [];
       usersDirectory = new Map();
@@ -367,7 +379,6 @@ unlisted: true
 
       upsertUserRecord(OWNER, "", null, false);
 
-      // 1. Сначала определяем базовый список админов от владельца
       let seedAdmins = [];
       const ownerSchemaItem = rawItems.find(i => i.title === SCHEMA_TITLE && isOwnerLogin(i.author));
       if (ownerSchemaItem) {
@@ -379,7 +390,6 @@ unlisted: true
         } catch (e) {}
       }
 
-      // 2. Выбираем самую свежую схему от владельца или действующего админа
       const validSchemas = rawItems
         .filter(i => i.title === SCHEMA_TITLE && (isOwnerLogin(i.author) || seedAdmins.includes(i.author.toLowerCase())))
         .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
@@ -387,12 +397,12 @@ unlisted: true
       if (validSchemas.length > 0) {
         const latestSchema = validSchemas[0];
         schemaDiscussionId = latestSchema.id;
-        schemaAuthor = latestSchema.author;
         try {
           const parsed = JSON.parse(latestSchema.body);
           if (parsed && Array.isArray(parsed.sections)) {
             schema = {
               admins: Array.isArray(parsed.admins) ? parsed.admins : [],
+              userNames: (parsed.userNames && typeof parsed.userNames === "object") ? parsed.userNames : {},
               sections: parsed.sections
             };
           }
@@ -405,8 +415,8 @@ unlisted: true
       }
 
       (schema.admins || []).forEach(adm => upsertUserRecord(adm, "", null, false));
+      Object.keys(schema.userNames || {}).forEach(uKey => upsertUserRecord(uKey, "", null, false));
 
-      // 3. Разбираем присутствие и документы
       rawItems.forEach(item => {
         if (item.title === SCHEMA_TITLE) {
           upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
@@ -446,6 +456,8 @@ unlisted: true
 
       if (currentUser) {
         upsertUserRecord(currentUser.login, currentUser.avatar_url, new Date().toISOString(), true);
+        const pillName = document.querySelector("#ej-sec-auth-bar .ej-user-pill span");
+        if (pillName) pillName.textContent = getUserDisplayName(currentUser.login);
         syncPresence(false);
       }
 
@@ -461,8 +473,15 @@ unlisted: true
         .map(a => String(a).trim())
         .filter(a => a && !isOwnerLogin(a))
     ));
+    const cleanNames = {};
+    Object.entries(newSchema.userNames || {}).forEach(([k, v]) => {
+      const val = String(v || "").trim();
+      if (k && val) cleanNames[k.toLowerCase()] = val;
+    });
+
     const normalized = {
       admins: cleanAdmins,
+      userNames: cleanNames,
       sections: newSchema.sections || []
     };
     const payload = JSON.stringify(normalized, null, 2);
@@ -479,9 +498,7 @@ unlisted: true
         schema = normalized;
         isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
         return;
-      } catch (e) {
-        // Если у админа нет прямых прав на чужую дискуссию в GitHub, сохраняем в его копию схемы
-      }
+      } catch (e) {}
     }
 
     if (myOwnSchemaId) {
@@ -562,12 +579,11 @@ unlisted: true
     const status = document.getElementById("ej-sec-status");
     const titleEl = document.getElementById("ej-sec-title");
     const subEl = document.getElementById("ej-sec-subtitle");
-    const navWrap = document.getElementById("ej-sec-nav-wrap");
+    const backRootBtn = document.getElementById("ej-sec-back-root");
     const backParentBtn = document.getElementById("ej-sec-back-parent");
-    const newFolderBtn = document.getElementById("ej-sec-new-folder");
-    const editCurrentBtn = document.getElementById("ej-sec-edit-current");
     const usersBtn = document.getElementById("ej-sec-users-btn");
     const manageBtn = document.getElementById("ej-sec-manage-btn");
+    const newFolderBtn = document.getElementById("ej-sec-new-folder");
     const newDocBtn = document.getElementById("ej-sec-new-doc");
     const sortBox = document.getElementById("ej-sec-sort-box");
     const sortSelect = document.getElementById("ej-sec-sort");
@@ -585,8 +601,11 @@ unlisted: true
     }
 
     if (!currentSection) {
-      if (navWrap) navWrap.style.display = "none";
+      // КОРНЕВОЙ УРОВЕНЬ: СЕТКА РАЗДЕЛОВ
+      if (backRootBtn) backRootBtn.style.display = "none";
+      if (backParentBtn) backParentBtn.style.display = "none";
       if (sortBox) sortBox.style.display = "none";
+      if (newFolderBtn) newFolderBtn.style.display = "none";
       if (newDocBtn) newDocBtn.style.display = "none";
       if (pagEl) pagEl.style.display = "none";
       if (usersBtn) usersBtn.style.display = currentUser ? "inline-block" : "none";
@@ -607,28 +626,11 @@ unlisted: true
           `;
         }
         const wideClass = Number(item.span) === 2 ? " ej-card-wide" : "";
-        const badge = item.publicWrite
-          ? `<span class="ej-sec-badge ej-badge-open">Открытый раздел</span>`
-          : `<span class="ej-sec-badge">Только чтение</span>`;
-        const docCount = allDocs.filter(d => d.sectionId === item.id).length;
-        const folderCount = (item.folders || []).length;
-        const metaInfo = item.link
-          ? ""
-          : `<div class="ej-const-meta" style="margin-top:0.55rem;margin-bottom:0;">
-              ${badge}
-              <span>•</span>
-              <span>Папок: ${folderCount}</span>
-              <span>•</span>
-              <span>Записей: ${docCount}</span>
-            </div>`;
-
         return `
-          <div class="ej-card ej-const-card${wideClass}" data-sec-id="${escapeHtml(item.id)}" data-link="${escapeHtml(item.link || "")}">
-            ${item.num ? `<div class="ej-card-num">${escapeHtml(item.num)}</div>` : ""}
+          <div class="ej-card ej-const-card ej-sec-card-centered${wideClass}" data-sec-id="${escapeHtml(item.id)}" data-link="${escapeHtml(item.link || "")}">
             <div class="ej-card-body">
               <div class="ej-card-title">${escapeHtml(item.title)}</div>
-              <div class="ej-card-desc">${escapeHtml(item.desc || "")}</div>
-              ${metaInfo}
+              ${item.desc ? `<div class="ej-card-desc">${escapeHtml(item.desc)}</div>` : ""}
             </div>
             <div class="ej-card-go">→</div>
           </div>
@@ -651,26 +653,26 @@ unlisted: true
       });
 
     } else {
+      // ВНУТРИ РАЗДЕЛА ИЛИ ПОДПАПКИ
       const folders = currentSection.folders || [];
       const currentFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
       if (activeFolderId && !currentFolder) activeFolderId = null;
 
       const writable = canWriteToSection(currentSection);
 
-      if (navWrap) navWrap.style.display = "flex";
+      if (backRootBtn) backRootBtn.style.display = "inline-block";
       if (backParentBtn) backParentBtn.style.display = currentFolder ? "inline-block" : "none";
-      if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
-      if (editCurrentBtn) editCurrentBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
       if (usersBtn) usersBtn.style.display = "none";
-      if (manageBtn) manageBtn.style.display = "none";
+      if (manageBtn) manageBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
       if (sortBox) sortBox.style.display = "flex";
+      if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-block" : "none";
       if (newDocBtn) newDocBtn.style.display = writable ? "inline-flex" : "none";
 
       if (titleEl) titleEl.textContent = currentFolder ? currentFolder.title : currentSection.title;
       if (subEl) {
         const accessLabel = currentSection.publicWrite ? "ПУБЛИЧНЫЙ РАЗДЕЛ" : "ТОЛЬКО ЧТЕНИЕ";
         subEl.textContent = currentFolder
-          ? `${currentSection.title.toUpperCase()} • ПОДПАПКА`
+          ? `${currentSection.title.toUpperCase()} • ПАПКА`
           : `${accessLabel}${currentSection.desc ? " • " + currentSection.desc.toUpperCase() : ""}`;
       }
 
@@ -694,15 +696,15 @@ unlisted: true
 
       const foldersHtml = visibleFolders.map(fld => {
         const cnt = allDocs.filter(d => d.sectionId === currentSection.id && d.folderId === fld.id).length;
+        const metaText = fld.link ? "Переход в раздел" : `Записей: ${cnt}`;
         return `
-          <div class="ej-card ej-const-card ej-folder-card" data-folder-id="${escapeHtml(fld.id)}">
+          <div class="ej-card ej-const-card ej-folder-card" data-folder-id="${escapeHtml(fld.id)}" data-folder-link="${escapeHtml(fld.link || "")}">
             <div class="ej-card-num">❖</div>
             <div class="ej-card-body">
               <div class="ej-card-title">${escapeHtml(fld.title)}</div>
               ${fld.desc ? `<div class="ej-card-desc">${escapeHtml(fld.desc)}</div>` : ""}
               <div class="ej-const-meta" style="margin-top:0.4rem;margin-bottom:0;">
-                <span>Записей: ${cnt}</span>
-                ${isAdmin ? `<span>•</span><span class="ej-folder-edit-link" data-edit-fld="${escapeHtml(fld.id)}">Изменить</span>` : ""}
+                <span>${metaText}</span>
               </div>
             </div>
             <div class="ej-card-go">→</div>
@@ -717,7 +719,7 @@ unlisted: true
           <div class="ej-card ej-const-card ej-doc-card" data-doc-id="${escapeHtml(d.id)}">
             <div class="ej-card-body">
               <div class="ej-const-meta">
-                <span>${escapeHtml(d.author)}</span>
+                <span>${escapeHtml(getUserDisplayName(d.author))}</span>
                 <span>•</span>
                 <span>${dateStr}</span>
               </div>
@@ -732,13 +734,10 @@ unlisted: true
       grid.innerHTML = foldersHtml + docsHtml;
 
       grid.querySelectorAll(".ej-folder-card").forEach(card => {
-        card.onclick = (e) => {
-          const editBtn = e.target.closest("[data-edit-fld]");
-          if (editBtn && isAdmin) {
-            e.stopPropagation();
-            const fldId = editBtn.getAttribute("data-edit-fld");
-            const fld = folders.find(f => f.id === fldId);
-            if (fld) openFolderModal(currentSection, fld);
+        card.onclick = () => {
+          const fldLink = card.getAttribute("data-folder-link");
+          if (fldLink) {
+            window.location.href = fldLink;
             return;
           }
           activeFolderId = card.getAttribute("data-folder-id");
@@ -769,29 +768,38 @@ unlisted: true
     if (modal) modal.style.display = "none";
   }
 
-  // === МОДАЛЬНОЕ ОКНО: ПОЛЬЗОВАТЕЛИ, ОНЛАЙН И ПРАВА АДМИНИСТРАТОРА ===
+  // === МОДАЛЬНОЕ ОКНО: УЧАСТНИКИ, ОНЛАЙН, ПЕРЕИМЕНОВАНИЕ И РОЛИ ===
   function openUsersModal() {
     if (!currentUser) return;
 
     function renderUsersList(statusMsg = "") {
-      const users = Array.from(usersDirectory.values()).sort((a, b) => {
-        const sa = formatLastSeen(a.lastSeen);
-        const sb = formatLastSeen(b.lastSeen);
-        if (sa.online !== sb.online) return sa.online ? -1 : 1;
-        const ta = a.lastSeen ? new Date(a.lastSeen).getTime() : 0;
-        const tb = b.lastSeen ? new Date(b.lastSeen).getTime() : 0;
-        return tb - ta;
-      });
+      const users = Array.from(usersDirectory.values())
+        .filter(u => !isBotAccount(u.login))
+        .sort((a, b) => {
+          const sa = formatLastSeen(a.lastSeen);
+          const sb = formatLastSeen(b.lastSeen);
+          if (sa.online !== sb.online) return sa.online ? -1 : 1;
+          const ta = a.lastSeen ? new Date(a.lastSeen).getTime() : 0;
+          const tb = b.lastSeen ? new Date(b.lastSeen).getTime() : 0;
+          return tb - ta;
+        });
 
       const rowsHtml = users.map(u => {
         const seen = formatLastSeen(u.lastSeen);
         const ownerFlag = isOwnerLogin(u.login);
         const adminFlag = isAdminLogin(u.login);
+        const dispName = getUserDisplayName(u.login);
+        const hasAlias = dispName !== u.login;
+
         const roleBadge = ownerFlag
           ? `<span class="ej-role-badge ej-role-owner">Владелец</span>`
           : (adminFlag
               ? `<span class="ej-role-badge ej-role-admin">Администратор</span>`
               : `<span class="ej-role-badge">Участник</span>`);
+
+        const renameBtn = isAdmin
+          ? `<button class="ej-action-btn" data-rename-user="${escapeHtml(u.login)}" title="Задать имя">✎ Имя</button>`
+          : "";
 
         const adminControl = (isAdmin && !ownerFlag)
           ? `<button class="ej-action-btn ${adminFlag ? "ej-danger" : ""}" data-toggle-admin="${escapeHtml(u.login)}">
@@ -807,7 +815,8 @@ unlisted: true
                 : `<div class="ej-user-row-ava ej-ava-placeholder">✦</div>`}
               <div>
                 <div class="ej-user-row-name">
-                  <span>${escapeHtml(u.login)}</span>
+                  <span>${escapeHtml(dispName)}</span>
+                  ${hasAlias ? `<span style="font-size:0.78rem;color:#9b9890;">@${escapeHtml(u.login)}</span>` : ""}
                   ${roleBadge}
                 </div>
                 <div class="ej-user-row-seen">
@@ -816,7 +825,10 @@ unlisted: true
                 </div>
               </div>
             </div>
-            <div class="ej-user-row-right">${adminControl}</div>
+            <div class="ej-user-row-right" style="display:flex;gap:0.45rem;flex-wrap:wrap;justify-content:flex-end;">
+              ${renameBtn}
+              ${adminControl}
+            </div>
           </div>
         `;
       }).join("");
@@ -864,6 +876,37 @@ unlisted: true
           };
         }
 
+        document.querySelectorAll("[data-rename-user]").forEach(btn => {
+          btn.onclick = async () => {
+            const targetLogin = btn.getAttribute("data-rename-user");
+            const currentCustom = getUserDisplayName(targetLogin);
+            const newName = prompt(
+              `Новое имя для ${targetLogin} (оставь пустым, чтобы вернуть логин):`,
+              currentCustom !== targetLogin ? currentCustom : ""
+            );
+            if (newName === null) return;
+            renderUsersList("Сохранение имени...");
+            try {
+              const nextSchema = JSON.parse(JSON.stringify(schema));
+              if (!nextSchema.userNames) nextSchema.userNames = {};
+              if (newName.trim()) {
+                nextSchema.userNames[targetLogin.toLowerCase()] = newName.trim();
+              } else {
+                delete nextSchema.userNames[targetLogin.toLowerCase()];
+              }
+              await saveSchema(nextSchema);
+              if (currentUser && currentUser.login.toLowerCase() === targetLogin.toLowerCase()) {
+                const pillName = document.querySelector("#ej-sec-auth-bar .ej-user-pill span");
+                if (pillName) pillName.textContent = getUserDisplayName(targetLogin);
+              }
+              renderView();
+              renderUsersList(`Имя для ${targetLogin} обновлено.`);
+            } catch (e) {
+              renderUsersList("Ошибка: " + e.message);
+            }
+          };
+        });
+
         document.querySelectorAll("[data-toggle-admin]").forEach(btn => {
           btn.onclick = async () => {
             const targetLogin = btn.getAttribute("data-toggle-admin");
@@ -893,7 +936,7 @@ unlisted: true
     renderUsersList();
   }
 
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ СЕТКОЙ РАЗДЕЛОВ ===
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ГЛАВНЫМИ РАЗДЕЛАМИ ===
   function openManageSectionsModal() {
     if (!isAdmin) return;
     let draft = JSON.parse(JSON.stringify(schema.sections));
@@ -915,14 +958,20 @@ unlisted: true
             </div>
           `;
         }
+        const docCount = allDocs.filter(d => d.sectionId === item.id).length;
+        const folderCount = (item.folders || []).length;
+        const statsText = item.link
+          ? `Ссылка: ${escapeHtml(item.link)}`
+          : `Папок: ${folderCount} • Записей: ${docCount}`;
+
         return `
           <div class="ej-mgr-item">
             <div class="ej-mgr-info">
-              <div><strong>${item.num ? escapeHtml(item.num) + ". " : ""}${escapeHtml(item.title)}</strong></div>
+              <div><strong>${escapeHtml(item.title)}</strong></div>
               <div style="font-size:0.78rem;color:#9b9890;">
                 ${Number(item.span) === 2 ? "На всю ширину" : "1 колонка"} •
-                ${item.publicWrite ? "Публичное редактирование" : "Только чтение"}
-                ${item.link ? " • Ссылка: " + escapeHtml(item.link) : ""}
+                ${item.publicWrite ? "Публичное редактирование" : "Только чтение"} •
+                ${statsText}
               </div>
             </div>
             <div class="ej-mgr-btns">
@@ -1002,7 +1051,7 @@ unlisted: true
         const msg = document.getElementById("ej-mgr-msg");
         msg.textContent = "Сохранение структуры...";
         try {
-          await saveSchema({ admins: schema.admins, sections: draft });
+          await saveSchema({ admins: schema.admins, userNames: schema.userNames, sections: draft });
           closeModal();
           renderView();
         } catch (e) {
@@ -1014,11 +1063,120 @@ unlisted: true
     renderList();
   }
 
+  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ПАПКАМИ И НАСТРОЙКАМИ ВНУТРИ РАЗДЕЛА ===
+  function openManageFoldersModal(section) {
+    if (!isAdmin || !section) return;
+    let draftFolders = JSON.parse(JSON.stringify(section.folders || []));
+
+    function renderFolderManager() {
+      const totalSectionDocs = allDocs.filter(d => d.sectionId === section.id).length;
+      const listHtml = draftFolders.map((fld, idx) => {
+        const cnt = allDocs.filter(d => d.sectionId === section.id && d.folderId === fld.id).length;
+        const subText = fld.link
+          ? `Ссылка: ${escapeHtml(fld.link)}`
+          : `Записей: ${cnt}${fld.desc ? " • " + escapeHtml(fld.desc) : ""}`;
+        return `
+          <div class="ej-mgr-item">
+            <div class="ej-mgr-info">
+              <div><strong>${escapeHtml(fld.title)}</strong></div>
+              <div style="font-size:0.78rem;color:#9b9890;">${subText}</div>
+            </div>
+            <div class="ej-mgr-btns">
+              <button class="ej-action-btn" data-fact="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
+              <button class="ej-action-btn" data-fact="down" data-idx="${idx}" ${idx === draftFolders.length - 1 ? "disabled" : ""}>↓</button>
+              <button class="ej-action-btn" data-fact="edit" data-idx="${idx}">✎</button>
+              <button class="ej-action-btn ej-danger" data-fact="del" data-idx="${idx}">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      openModal(`
+        <div class="ej-editor">
+          <h2 class="ej-reader-title">Управление: ${escapeHtml(section.title)}</h2>
+          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
+            Папок: ${draftFolders.length} • Всего записей в разделе: ${totalSectionDocs} •
+            ${section.publicWrite ? "Публичное редактирование" : "Только чтение"}
+          </div>
+          <div style="display:flex;gap:0.7rem;margin-bottom:1.2rem;flex-wrap:wrap;">
+            <button id="ej-fmgr-add" class="ej-action-btn">+ Добавить папку</button>
+            <button id="ej-fmgr-settings" class="ej-action-btn">✎ Настроить раздел</button>
+          </div>
+          <div class="ej-mgr-list">${listHtml || "<p style='color:#9b9890;'>В этом разделе пока нет папок.</p>"}</div>
+          <div class="ej-ed-footer" style="margin-top:1.4rem;">
+            <button id="ej-fmgr-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ ИЗМЕНЕНИЯ</button>
+            <span id="ej-fmgr-msg" style="font-size:0.82rem;color:#b89968;"></span>
+          </div>
+        </div>
+      `);
+
+      document.getElementById("ej-fmgr-add").onclick = () => {
+        openFolderForm(null, (newFld) => {
+          draftFolders.push(newFld);
+          renderFolderManager();
+        }, renderFolderManager);
+      };
+
+      document.getElementById("ej-fmgr-settings").onclick = () => {
+        const idx = schema.sections.findIndex(s => s.id === section.id);
+        if (idx === -1) return;
+        const currentWithDraft = { ...schema.sections[idx], folders: draftFolders };
+        openSectionForm(currentWithDraft, async (updated) => {
+          const nextSchema = JSON.parse(JSON.stringify(schema));
+          nextSchema.sections[idx] = updated;
+          await saveSchema(nextSchema);
+          closeModal();
+          renderView();
+        }, renderFolderManager);
+      };
+
+      document.querySelectorAll("[data-fact]").forEach(btn => {
+        btn.onclick = () => {
+          const idx = Number(btn.getAttribute("data-idx"));
+          const act = btn.getAttribute("data-fact");
+          if (act === "up" && idx > 0) {
+            [draftFolders[idx - 1], draftFolders[idx]] = [draftFolders[idx], draftFolders[idx - 1]];
+            renderFolderManager();
+          } else if (act === "down" && idx < draftFolders.length - 1) {
+            [draftFolders[idx + 1], draftFolders[idx]] = [draftFolders[idx], draftFolders[idx + 1]];
+            renderFolderManager();
+          } else if (act === "del") {
+            if (confirm("Удалить папку? (Записи внутри останутся в архиве)")) {
+              draftFolders.splice(idx, 1);
+              renderFolderManager();
+            }
+          } else if (act === "edit") {
+            openFolderForm(draftFolders[idx], (updatedFld) => {
+              draftFolders[idx] = updatedFld;
+              renderFolderManager();
+            }, renderFolderManager);
+          }
+        };
+      });
+
+      document.getElementById("ej-fmgr-save").onclick = async () => {
+        const msg = document.getElementById("ej-fmgr-msg");
+        msg.textContent = "Сохранение...";
+        try {
+          const nextSchema = JSON.parse(JSON.stringify(schema));
+          const sec = nextSchema.sections.find(s => s.id === section.id);
+          if (sec) sec.folders = draftFolders;
+          await saveSchema(nextSchema);
+          closeModal();
+          renderView();
+        } catch (e) {
+          msg.textContent = "Ошибка: " + e.message;
+        }
+      };
+    }
+
+    renderFolderManager();
+  }
+
   function openSectionForm(existing, onDone, onCancel) {
     const item = existing || {
       id: genId("sec"),
       type: "section",
-      num: "",
       title: "",
       desc: "",
       span: 1,
@@ -1027,10 +1185,16 @@ unlisted: true
       folders: []
     };
 
+    const statsLine = existing
+      ? `<div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
+          Статистика: папок — ${(existing.folders || []).length}, записей — ${allDocs.filter(d => d.sectionId === existing.id).length}
+        </div>`
+      : "";
+
     openModal(`
       <div class="ej-editor">
-        <h2 class="ej-reader-title">${existing ? "Редактировать раздел" : "Новый раздел"}</h2>
-        <input type="text" id="ej-sf-num" class="ej-ed-input" placeholder="Номер или символ (например: I, II, ✦ — необязательно)" value="${escapeHtml(item.num || "")}" />
+        <h2 class="ej-reader-title">${existing ? "Настроить раздел" : "Новый раздел"}</h2>
+        ${statsLine}
         <input type="text" id="ej-sf-title" class="ej-ed-input" placeholder="Название раздела" value="${escapeHtml(item.title)}" />
         <textarea id="ej-sf-desc" class="ej-ed-textarea" style="min-height:110px;" placeholder="Краткое описание раздела">${escapeHtml(item.desc || "")}</textarea>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:1rem;margin-bottom:1rem;">
@@ -1049,7 +1213,7 @@ unlisted: true
             </select>
           </div>
         </div>
-        <input type="text" id="ej-sf-link" class="ej-ed-input" placeholder="Внешняя ссылка (оставь пустым для обычного раздела, например /constellations)" value="${escapeHtml(item.link || "")}" />
+        <input type="text" id="ej-sf-link" class="ej-ed-input" placeholder="Ссылка на раздел или функционал (необязательно, например /constellations)" value="${escapeHtml(item.link || "")}" />
         <div class="ej-ed-footer">
           <button id="ej-sf-ok" class="ej-cta ej-cta-sm">ПРИМЕНИТЬ</button>
           ${onCancel ? `<button id="ej-sf-cancel" class="ej-action-btn">Отмена</button>` : ""}
@@ -1069,7 +1233,6 @@ unlisted: true
       }
       onDone({
         ...item,
-        num: document.getElementById("ej-sf-num").value.trim(),
         title,
         desc: document.getElementById("ej-sf-desc").value.trim(),
         span: Number(document.getElementById("ej-sf-span").value),
@@ -1079,64 +1242,47 @@ unlisted: true
     };
   }
 
-  // === МОДАЛЬНОЕ ОКНО: ПОДПАПКИ ===
-  function openFolderModal(section, existingFolder = null) {
-    if (!isAdmin) return;
+  // === ФОРМА СОЗДАНИЯ / РЕДАКТИРОВАНИЯ ПАПКИ (СО ССЫЛКОЙ) ===
+  function openFolderForm(existing, onDone, onCancel) {
+    const fld = existing || {
+      id: genId("fld"),
+      title: "",
+      desc: "",
+      link: ""
+    };
+
     openModal(`
       <div class="ej-editor">
-        <h2 class="ej-reader-title">${existingFolder ? "Редактировать подпапку" : "Новая подпапка"}</h2>
-        <input type="text" id="ej-fld-title" class="ej-ed-input" placeholder="Название подпапки" value="${existingFolder ? escapeHtml(existingFolder.title) : ""}" />
-        <input type="text" id="ej-fld-desc" class="ej-ed-input" placeholder="Описание (необязательно)" value="${existingFolder ? escapeHtml(existingFolder.desc || "") : ""}" />
+        <h2 class="ej-reader-title">${existing ? "Редактировать папку" : "Новая папка"}</h2>
+        <input type="text" id="ej-fld-title" class="ej-ed-input" placeholder="Название папки" value="${escapeHtml(fld.title)}" />
+        <input type="text" id="ej-fld-desc" class="ej-ed-input" placeholder="Описание (необязательно)" value="${escapeHtml(fld.desc || "")}" />
+        <input type="text" id="ej-fld-link" class="ej-ed-input" placeholder="Ссылка на функционал (оставь пустым для обычной папки, например /constellations)" value="${escapeHtml(fld.link || "")}" />
         <div class="ej-ed-footer">
-          <button id="ej-fld-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
-          ${existingFolder ? `<button id="ej-fld-del" class="ej-action-btn ej-danger">Удалить подпапку</button>` : ""}
+          <button id="ej-fld-ok" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
+          ${onCancel ? `<button id="ej-fld-cancel" class="ej-action-btn">Отмена</button>` : ""}
           <span id="ej-fld-msg" style="font-size:0.82rem;color:#b89968;"></span>
         </div>
       </div>
     `);
 
-    document.getElementById("ej-fld-save").onclick = async () => {
-      const title = document.getElementById("ej-fld-title").value.trim();
-      const desc = document.getElementById("ej-fld-desc").value.trim();
-      const msg = document.getElementById("ej-fld-msg");
-      if (!title) { msg.textContent = "Введи название."; return; }
-
-      msg.textContent = "Сохранение...";
-      try {
-        const nextSchema = JSON.parse(JSON.stringify(schema));
-        const sec = nextSchema.sections.find(s => s.id === section.id);
-        if (!sec.folders) sec.folders = [];
-        if (existingFolder) {
-          const f = sec.folders.find(x => x.id === existingFolder.id);
-          if (f) { f.title = title; f.desc = desc; }
-        } else {
-          sec.folders.push({ id: genId("fld"), title, desc });
-        }
-        await saveSchema(nextSchema);
-        closeModal();
-        renderView();
-      } catch (e) {
-        msg.textContent = "Ошибка: " + e.message;
-      }
-    };
-
-    if (existingFolder) {
-      document.getElementById("ej-fld-del").onclick = async () => {
-        if (!confirm("Удалить подпапку? (Записи останутся в архиве)")) return;
-        const msg = document.getElementById("ej-fld-msg");
-        msg.textContent = "Удаление...";
-        try {
-          const nextSchema = JSON.parse(JSON.stringify(schema));
-          const sec = nextSchema.sections.find(s => s.id === section.id);
-          sec.folders = (sec.folders || []).filter(f => f.id !== existingFolder.id);
-          await saveSchema(nextSchema);
-          closeModal();
-          renderView();
-        } catch (e) {
-          msg.textContent = "Ошибка: " + e.message;
-        }
-      };
+    if (onCancel) {
+      document.getElementById("ej-fld-cancel").onclick = onCancel;
     }
+
+    document.getElementById("ej-fld-ok").onclick = async () => {
+      const title = document.getElementById("ej-fld-title").value.trim();
+      if (!title) {
+        alert("Введи название папки.");
+        return;
+      }
+      const updatedFld = {
+        ...fld,
+        title,
+        desc: document.getElementById("ej-fld-desc").value.trim(),
+        link: document.getElementById("ej-fld-link").value.trim()
+      };
+      await onDone(updatedFld);
+    };
   }
 
   // === ЧТЕНИЕ И РЕДАКТИРОВАНИЕ ДОКУМЕНТОВ ===
@@ -1148,7 +1294,7 @@ unlisted: true
       <div class="ej-reader">
         <div class="ej-const-meta">
           ${doc.avatar ? `<img src="${escapeHtml(doc.avatar)}" alt="" />` : ""}
-          <span>Автор: <strong>${escapeHtml(doc.author)}</strong></span>
+          <span>Автор: <strong>${escapeHtml(getUserDisplayName(doc.author))}</strong></span>
           <span>•</span>
           <span>Обновлено: ${dateStr}</span>
         </div>
@@ -1258,20 +1404,31 @@ unlisted: true
       renderView();
     };
     document.getElementById("ej-sec-users-btn").onclick = openUsersModal;
-    document.getElementById("ej-sec-manage-btn").onclick = openManageSectionsModal;
+    document.getElementById("ej-sec-manage-btn").onclick = () => {
+      if (!activeSectionId) {
+        openManageSectionsModal();
+      } else {
+        const sec = schema.sections.find(s => s.id === activeSectionId);
+        if (sec) openManageFoldersModal(sec);
+      }
+    };
     document.getElementById("ej-sec-new-folder").onclick = () => {
       const sec = schema.sections.find(s => s.id === activeSectionId);
-      if (sec) openFolderModal(sec, null);
-    };
-    document.getElementById("ej-sec-edit-current").onclick = () => {
-      const idx = schema.sections.findIndex(s => s.id === activeSectionId);
-      if (idx === -1) return;
-      openSectionForm(schema.sections[idx], async (updated) => {
-        const nextSchema = JSON.parse(JSON.stringify(schema));
-        nextSchema.sections[idx] = updated;
-        await saveSchema(nextSchema);
-        closeModal();
-        renderView();
+      if (!sec) return;
+      openFolderForm(null, async (newFld) => {
+        const msg = document.getElementById("ej-fld-msg");
+        if (msg) msg.textContent = "Создание папки...";
+        try {
+          const nextSchema = JSON.parse(JSON.stringify(schema));
+          const targetSec = nextSchema.sections.find(s => s.id === sec.id);
+          if (!targetSec.folders) targetSec.folders = [];
+          targetSec.folders.push(newFld);
+          await saveSchema(nextSchema);
+          closeModal();
+          renderView();
+        } catch (e) {
+          if (msg) msg.textContent = "Ошибка: " + e.message;
+        }
       }, closeModal);
     };
     document.getElementById("ej-sec-new-doc").onclick = () => openDocEditor(null);
@@ -1288,7 +1445,7 @@ unlisted: true
       if (document.getElementById("ej-sec-grid") && currentUser) {
         syncPresence(true);
       }
-    }, 150000);
+    }, 120000);
   }
 
   document.addEventListener("nav", boot);
