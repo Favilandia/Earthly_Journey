@@ -79,13 +79,13 @@ title: Земной путь — Исследовательский архив
 </a>
 </main>
 </div>
+
 <script>
 (function() {
   const OWNER = "Favilandia";
   const REPO = "Earthly_Journey";
   const PRESENCE_TITLE = "__user_presence__";
   const PREFERRED_CATEGORIES = ["Разделы", "Созвездия", "General"];
-
   async function pingHomePresence() {
     const token = localStorage.getItem("ej_gh_token");
     if (!token) return;
@@ -95,7 +95,6 @@ title: Земной путь — Исследовательский архив
       });
       if (!uRes.ok) return;
       const user = await uRes.json();
-
       const gqlRes = await fetch("https://api.github.com/graphql", {
         method: "POST",
         headers: {
@@ -103,37 +102,23 @@ title: Земной путь — Исследовательский архив
           "Authorization": "Bearer " + token
         },
         body: JSON.stringify({
-          query: `
-            query($owner: String!, $repo: String!) {
-              repository(owner: $owner, name: $repo) {
-                id
-                discussionCategories(first: 20) { nodes { id name } }
-                discussions(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) {
-                  nodes { id title author { login } }
-                }
-              }
-            }
-          `,
+          query: "query($owner: String!, $repo: String!) { repository(owner: $owner, name: $repo) { id discussionCategories(first: 20) { nodes { id name } } discussions(first: 100, orderBy: {field: UPDATED_AT, direction: DESC}) { nodes { id title author { login } } } } }",
           variables: { owner: OWNER, repo: REPO }
         })
       });
       const json = await gqlRes.json();
       if (!json.data) return;
-
       const repo = json.data.repository;
       const existing = repo.discussions.nodes.find(
         d => d.title === PRESENCE_TITLE && d.author && d.author.login.toLowerCase() === user.login.toLowerCase()
       );
       const nowIso = new Date().toISOString();
-
       if (existing) {
         await fetch("https://api.github.com/graphql", {
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
           body: JSON.stringify({
-            query: `mutation($id: ID!, $title: String!, $body: String!) {
-              updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } }
-            }`,
+            query: "mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }",
             variables: { id: existing.id, title: PRESENCE_TITLE, body: nowIso }
           })
         });
@@ -151,16 +136,13 @@ title: Земной путь — Исследовательский архив
           method: "POST",
           headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
           body: JSON.stringify({
-            query: `mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
-              createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } }
-            }`,
+            query: "mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }",
             variables: { repoId: repo.id, catId, title: PRESENCE_TITLE, body: nowIso }
           })
         });
       }
     } catch (e) {}
   }
-
   document.addEventListener("nav", pingHomePresence);
   if (document.readyState !== "loading") pingHomePresence();
   else document.addEventListener("DOMContentLoaded", pingHomePresence);
