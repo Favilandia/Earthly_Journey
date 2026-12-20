@@ -1022,8 +1022,6 @@ unlisted: true
         `;
       }).join("");
       const docsHtml = pageDocs.map(d => {
-        const cleanPreview = d.body.replace(/={3,}/g, "").replace(/[#>*`_\[\]]/g, "").replace(/\s*---\s*/g, " • ").replace(/\s+/g, " ").trim();
-        const snippet = cleanPreview.slice(0, 160) + (cleanPreview.length > 160 ? "..." : "");
         const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
         return `
           <div class="ej-card ej-const-card ej-doc-card" data-doc-id="${escapeHtml(d.id)}">
@@ -1034,7 +1032,6 @@ unlisted: true
                 <span>${dateStr}</span>
               </div>
               <div class="ej-card-title">${escapeHtml(d.title)}</div>
-              <div class="ej-card-desc">${escapeHtml(snippet)}</div>
             </div>
             <div class="ej-card-go">→</div>
           </div>
