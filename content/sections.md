@@ -169,20 +169,31 @@ unlisted: true
     return '<p>' + html + '</p>';
   }
   function parseDocBody(rawBody) {
-    const match = String(rawBody || "").match(/^<!--\s*ej:sec=([^;]*);fld=([^;\s>]*)(?:;sub=([^\s>]*))?\s*-->\r?\n?/);
+    const match = String(rawBody || "").match(/^<!--\s*ej:sec=([^;]*);fld=([^;\s>]*)(?:;sub=([^\s>;]*))?(?:;parts=(\d+))?\s*-->\r?\n?/);
     if (!match) return null;
     return {
       sectionId: match[1] || "",
       folderId: match[2] || "",
       subfolderId: match[3] || "",
+      partsCount: match[4] ? Number(match[4]) : 1,
       cleanBody: rawBody.slice(match[0].length)
     };
   }
-  function packDocBody(sectionId, folderId, subfolderId, cleanBody) {
-    if (subfolderId) {
-      return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""};sub=${subfolderId} -->\n${cleanBody}`;
-    }
-    return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""} -->\n${cleanBody}`;
+  function packDocBody(sectionId, folderId, subfolderId, cleanBody, partsCount = 1) {
+    const subPart = subfolderId ? `;sub=${subfolderId}` : "";
+    const cntPart = partsCount > 1 ? `;parts=${partsCount}` : "";
+    return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""}${subPart}${cntPart} -->\n${cleanBody}`;
+  }
+  function parsePartComment(rawBody) {
+    const match = String(rawBody || "").match(/^<!--\s*ej:part=(\d+)\s*-->\r?\n?/);
+    if (!match) return null;
+    return {
+      partNum: Number(match[1]),
+      cleanBody: rawBody.slice(match[0].length)
+    };
+  }
+  function packPartComment(partNum, cleanBody) {
+    return `<!-- ej:part=${partNum} -->\n${cleanBody}`;
   }
   function splitTextIntoChunks(text, maxLen = MAX_DOC_CHARS) {
     const str = String(text || "");
@@ -198,6 +209,68 @@ unlisted: true
     }
     if (rest) chunks.push(rest);
     return chunks;
+  }
+  async function fetchDocPartComments(docId) {
+    if (!getToken()) return [];
+    const data = await ghGraphQL(`query($id: ID!) { node(id: $id) { ... on Discussion { comments(first: 100) { nodes { id body } } } } }`, { id: docId });
+    const nodes = (data && data.node && data.node.comments && data.node.comments.nodes) ? data.node.comments.nodes : [];
+    const parts = [];
+    for (const c of nodes) {
+      const parsed = parsePartComment(c.body);
+      if (parsed) {
+        parts.push({ id: c.id, partNum: parsed.partNum, body: parsed.cleanBody });
+      }
+    }
+    parts.sort((a, b) => a.partNum - b.partNum);
+    return parts;
+  }
+  async function fetchDocFullText(doc) {
+    if (!doc) return "";
+    if (!getToken() || !doc.partsCount || doc.partsCount <= 1) {
+      if (!getToken()) return doc.body;
+    }
+    try {
+      const parts = await fetchDocPartComments(doc.id);
+      if (parts.length === 0) return doc.body;
+      return [doc.body, ...parts.map(p => p.body)].join("\n\n");
+    } catch (e) {
+      return doc.body;
+    }
+  }
+  async function saveDocWithParts(existingDoc, secId, fldId, subId, title, fullText, onStatus = null) {
+    const chunks = splitTextIntoChunks(fullText, MAX_DOC_CHARS);
+    const totalParts = chunks.length;
+    const packedFirst = packDocBody(secId, fldId, subId, chunks[0], totalParts);
+    if (!existingDoc) {
+      if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
+      const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title, body: packedFirst });
+      const newDocId = res.createDiscussion.discussion.id;
+      for (let k = 1; k < chunks.length; k++) {
+        if (onStatus) onStatus(`Сохранение части ${k + 1}/${chunks.length}...`);
+        await ghGraphQL(`mutation($discussionId: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $discussionId, body: $body}) { comment { id } } }`, { discussionId: newDocId, body: packPartComment(k + 1, chunks[k]) });
+        if (k < chunks.length - 1) await sleep(600);
+      }
+      return { id: newDocId, firstBody: chunks[0], partsCount: totalParts };
+    } else {
+      const existingParts = await fetchDocPartComments(existingDoc.id);
+      await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existingDoc.id, title, body: packedFirst });
+      for (let k = 1; k < chunks.length; k++) {
+        const partNum = k + 1;
+        const packedComment = packPartComment(partNum, chunks[k]);
+        const oldComment = existingParts[k - 1];
+        if (onStatus) onStatus(`Обновление части ${partNum}/${chunks.length}...`);
+        if (oldComment) {
+          await ghGraphQL(`mutation($id: ID!, $body: String!) { updateDiscussionComment(input: {commentId: $id, body: $body}) { comment { id } } }`, { id: oldComment.id, body: packedComment });
+        } else {
+          await ghGraphQL(`mutation($discussionId: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $discussionId, body: $body}) { comment { id } } }`, { discussionId: existingDoc.id, body: packedComment });
+        }
+        await sleep(400);
+      }
+      for (let j = chunks.length - 1; j < existingParts.length; j++) {
+        await ghGraphQL(`mutation($id: ID!) { deleteDiscussionComment(input: {id: $id}) { clientMutationId } }`, { id: existingParts[j].id });
+      }
+      return { id: existingDoc.id, firstBody: chunks[0], partsCount: totalParts };
+    }
   }
   function parseImportedFile(filename, rawText, stripTimestamp = true) {
     const text = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
@@ -492,6 +565,7 @@ unlisted: true
             sectionId: parsedDoc.sectionId,
             folderId: parsedDoc.folderId,
             subfolderId: parsedDoc.subfolderId,
+            partsCount: parsedDoc.partsCount || 1,
             updatedAt: item.updatedAt,
             author: item.author,
             avatar: item.avatar
@@ -1561,7 +1635,7 @@ unlisted: true
       <div class="ej-editor">
         <h2 class="ej-reader-title">Пакетный импорт файлов</h2>
         <div style="font-size:0.82rem;color:#9b9890;margin-bottom:0.9rem;">
-          Формат шапки распознаётся автоматически: строка <b>Тема:</b> становится названием записи, а остальные строки шапки (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тайминг:</b> и др.) идут в начало описания перед разделителем. Файлы длиннее ${MAX_DOC_CHARS.toLocaleString("ru-RU")} символов автоматически режутся на части.
+          Формат шапки распознаётся автоматически: строка <b>Тема:</b> становится названием записи, а остальные строки шапки (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тайминг:</b> и др.) идут в начало описания перед разделителем. Длинные файлы сохраняются как одна цельная запись.
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.65rem;margin-bottom:0.9rem;">
           <div>
@@ -1577,10 +1651,8 @@ unlisted: true
             <select id="ej-imp-sub" class="ej-const-select" style="width:100%;"></select>
           </div>
         </div>
-        <div style="display:flex;gap:1.1rem;flex-wrap:wrap;margin-bottom:0.9rem;font-size:0.84rem;color:#e8e4d9;">
-          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;"><input type="checkbox" id="ej-imp-strip-ts" checked /> Убирать таймкод из «Тема:»</label>
-          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;"><input type="checkbox" id="ej-imp-skip-dup" checked /> Пропускать дубликаты по названию</label>
-          <label style="display:flex;align-items:center;gap:0.4rem;">Пауза (мс): <input type="number" id="ej-imp-delay" value="1200" min="300" max="10000" step="100" style="width:74px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.2rem 0.4rem;border-radius:3px;" /></label>
+        <div style="display:flex;flex-direction:column;gap:0.65rem;margin-bottom:1rem;font-size:0.86rem;color:#e8e4d9;">
+          <label style="display:flex;align-items:center;gap:0.6rem;line-height:1.3;"><span>Пауза между файлами (мс):</span> <input type="number" id="ej-imp-delay" value="1200" min="300" max="10000" step="100" style="width:82px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.25rem 0.45rem;border-radius:3px;" /></label>
         </div>
         <div style="margin-bottom:0.9rem;">
           <input type="file" id="ej-imp-files" multiple accept=".txt,.md,text/plain,text/markdown" style="color:#e8e4d9;font-size:0.85rem;max-width:100%;" />
@@ -1605,8 +1677,6 @@ unlisted: true
     const fldSelect = document.getElementById("ej-imp-fld");
     const subSelect = document.getElementById("ej-imp-sub");
     const fileInput = document.getElementById("ej-imp-files");
-    const stripTsCb = document.getElementById("ej-imp-strip-ts");
-    const skipDupCb = document.getElementById("ej-imp-skip-dup");
     const delayInput = document.getElementById("ej-imp-delay");
     const previewEl = document.getElementById("ej-imp-preview");
     const startBtn = document.getElementById("ej-imp-start");
@@ -1644,32 +1714,26 @@ unlisted: true
         startBtn.disabled = true;
         return;
       }
-      const stripTs = stripTsCb.checked;
+      const stripTs = true;
       parsedFiles = [];
       for (const f of files) {
         const text = await f.text();
         parsedFiles.push(parseImportedFile(f.name, text, stripTs));
       }
       startBtn.disabled = false;
-      let totalChunks = 0;
       const sample = parsedFiles.slice(0, 8).map(p => {
         const partsCount = splitTextIntoChunks(p.body, MAX_DOC_CHARS).length;
-        const partNote = partsCount > 1 ? ` • разобьётся на ${partsCount} ч.` : "";
+        const partNote = partsCount > 1 ? ` • большой файл (${partsCount} блока внутри)` : "";
         return `<div style="margin-bottom:0.45rem;padding-bottom:0.45rem;border-bottom:1px solid rgba(255,255,255,0.06);"><div style="color:#e8e4d9;"><b>${escapeHtml(p.title)}</b></div><div style="color:#8f8c84;font-size:0.74rem;">${p.headerLines.length ? "Шапка: " + p.headerLines.length + " стр. • " : "Без шапки • "}файл: ${escapeHtml(p.filename)}${partNote}</div></div>`;
       }).join("");
-      for (const p of parsedFiles) {
-        totalChunks += splitTextIntoChunks(p.body, MAX_DOC_CHARS).length;
-      }
       const more = parsedFiles.length > 8 ? `<div style="color:#d4af6a;margin-top:0.4rem;">...и ещё ${parsedFiles.length - 8} файлов</div>` : "";
-      const chunkNote = totalChunks > parsedFiles.length ? ` (всего записей после нарезки: ${totalChunks})` : "";
-      previewEl.innerHTML = `<div style="color:#d4af6a;margin-bottom:0.5rem;">Выбрано файлов: ${parsedFiles.length}${chunkNote}</div>${sample}${more}`;
+      previewEl.innerHTML = `<div style="color:#d4af6a;margin-bottom:0.5rem;">Выбрано файлов: ${parsedFiles.length}</div>${sample}${more}`;
     }
     fileInput.onchange = refreshPreview;
-    stripTsCb.onchange = refreshPreview;
     stopBtn.onclick = () => {
       importAbortFlag = true;
       stopBtn.disabled = true;
-      statusEl.textContent = "Остановка после текущей записи...";
+      statusEl.textContent = "Остановка после текущего файла...";
     };
     startBtn.onclick = async () => {
       if (parsedFiles.length === 0) return;
@@ -1684,56 +1748,43 @@ unlisted: true
       const secId = secSelect.value;
       const fldId = fldSelect.value || "";
       const subId = subSelect.disabled ? "" : (subSelect.value || "");
-      const skipDup = skipDupCb.checked;
+      const skipDup = true;
       const delayMs = Math.max(300, Number(delayInput.value) || 1200);
       const existingTitles = new Set(
         allDocs
           .filter(d => d.sectionId === secId && (d.folderId || "") === fldId && (d.subfolderId || "") === subId)
           .map(d => d.title.trim().toLowerCase())
       );
-      const uploadQueue = [];
-      for (const pf of parsedFiles) {
-        const parts = splitTextIntoChunks(pf.body, MAX_DOC_CHARS);
-        if (parts.length === 1) {
-          uploadQueue.push({ title: pf.title, body: parts[0] });
-        } else {
-          parts.forEach((partBody, pIdx) => {
-            uploadQueue.push({
-              title: `${pf.title} (часть ${pIdx + 1}/${parts.length})`,
-              body: partBody
-            });
-          });
-        }
-      }
       let created = 0;
       let skipped = 0;
       let failed = 0;
-      for (let i = 0; i < uploadQueue.length; i++) {
+      for (let i = 0; i < parsedFiles.length; i++) {
         if (importAbortFlag) break;
-        const item = uploadQueue[i];
-        const pct = Math.round(((i + 1) / uploadQueue.length) * 100);
+        const item = parsedFiles[i];
+        const pct = Math.round(((i + 1) / parsedFiles.length) * 100);
         if (skipDup && existingTitles.has(item.title.trim().toLowerCase())) {
           skipped++;
           barEl.style.width = pct + "%";
-          statusEl.textContent = `[${i + 1}/${uploadQueue.length}] Пропущен дубликат: ${item.title}`;
+          statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пропущен дубликат: ${item.title}`;
           continue;
         }
-        statusEl.textContent = `[${i + 1}/${uploadQueue.length}] Загрузка: ${item.title}...`;
-        const packed = packDocBody(secId, fldId, subId, item.body);
+        statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Загрузка: ${item.title}...`;
         let ok = false;
         let lastErr = "";
         for (let attempt = 0; attempt < 3; attempt++) {
           if (importAbortFlag) break;
           try {
-            const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title: item.title, body: packed });
-            const newId = res && res.createDiscussion && res.createDiscussion.discussion ? res.createDiscussion.discussion.id : genId("doc");
+            const saved = await saveDocWithParts(null, secId, fldId, subId, item.title, item.body, (subMsg) => {
+              statusEl.textContent = `[${i + 1}/${parsedFiles.length}] ${item.title} — ${subMsg}`;
+            });
             allDocs.push({
-              id: newId,
+              id: saved.id,
               title: item.title,
-              body: item.body,
+              body: saved.firstBody,
               sectionId: secId,
               folderId: fldId,
               subfolderId: subId,
+              partsCount: saved.partsCount,
               updatedAt: new Date().toISOString(),
               author: currentUser.login,
               avatar: currentUser.avatar_url || ""
@@ -1745,7 +1796,7 @@ unlisted: true
           } catch (e) {
             lastErr = e.message || String(e);
             if (/rate limit|secondary|abuse|submitted too quickly|403/i.test(lastErr)) {
-              statusEl.textContent = `[${i + 1}/${uploadQueue.length}] Пауза 15 сек (лимит GitHub API)...`;
+              statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пауза 15 сек (лимит GitHub API)...`;
               await sleep(15000);
             } else {
               await sleep(2000);
@@ -1757,7 +1808,7 @@ unlisted: true
           msgEl.textContent = `Ошибки: ${failed} (последняя: ${lastErr})`;
         }
         barEl.style.width = pct + "%";
-        if (i < uploadQueue.length - 1 && !importAbortFlag) {
+        if (i < parsedFiles.length - 1 && !importAbortFlag) {
           await sleep(delayMs);
         }
       }
@@ -1771,7 +1822,7 @@ unlisted: true
       renderView();
     };
   }
-  function openReader(doc, section) {
+  async function openReader(doc, section) {
     const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
     const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
     openModal(`
@@ -1784,7 +1835,7 @@ unlisted: true
         </div>
         <h2 class="ej-reader-title">${escapeHtml(doc.title)}</h2>
         ${canModify ? `<div class="ej-owner-actions"><button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать / Перенести</button><button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button></div>` : ""}
-        <div class="ej-reader-body">${renderMarkdown(doc.body)}</div>
+        <div id="ej-sec-reader-body" class="ej-reader-body">${renderMarkdown(doc.body)}${doc.partsCount > 1 ? `<p style="color:#b89968;font-size:0.85rem;">Загрузка полного текста...</p>` : ""}</div>
       </div>
     `);
     if (canModify) {
@@ -1798,13 +1849,19 @@ unlisted: true
         } catch (e) { alert("Ошибка удаления: " + e.message); }
       };
     }
+    if (getToken() && doc.partsCount > 1) {
+      const fullText = await fetchDocFullText(doc);
+      const bodyEl = document.getElementById("ej-sec-reader-body");
+      if (bodyEl) bodyEl.innerHTML = renderMarkdown(fullText);
+    }
   }
-  function openDocEditor(existing = null, onAfterSave = null) {
+  async function openDocEditor(existing = null, onAfterSave = null) {
     const initialSecId = existing ? existing.sectionId : activeSectionId;
     const initialFldId = existing ? (existing.folderId || "") : (activeFolderId || "");
     const initialSubId = existing ? (existing.subfolderId || "") : (activeSubfolderId || "");
     const availableSections = (schema.sections || []).filter(s => s.type !== "group" && !s.link && (isAdmin || s.publicWrite || s.id === initialSecId));
     const secOptionsHtml = availableSections.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === initialSecId ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("");
+    const needLoadFull = existing && getToken() && existing.partsCount > 1;
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новая запись"}</h2>
@@ -1825,15 +1882,18 @@ unlisted: true
         </div>
         <textarea id="ej-sdoc-body" class="ej-ed-textarea" placeholder="Текст документа... Поддерживается Markdown (**жирный**, *курсив*, ## заголовки, > цитаты, ссылки).">${existing ? escapeHtml(existing.body) : ""}</textarea>
         <div class="ej-ed-footer">
-          <button id="ej-sdoc-save" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
+          <button id="ej-sdoc-save" class="ej-cta ej-cta-sm" ${needLoadFull ? "disabled" : ""}>СОХРАНИТЬ</button>
           ${onAfterSave ? `<button id="ej-sdoc-cancel" class="ej-action-btn">Отмена</button>` : ""}
-          <span id="ej-sdoc-msg" style="font-size:0.82rem;color:#b89968;"></span>
+          <span id="ej-sdoc-msg" style="font-size:0.82rem;color:#b89968;">${needLoadFull ? "Загрузка полного текста..." : ""}</span>
         </div>
       </div>
     `);
     const secSelect = document.getElementById("ej-sdoc-sec");
     const fldSelect = document.getElementById("ej-sdoc-fld");
     const subSelect = document.getElementById("ej-sdoc-sub");
+    const bodyArea = document.getElementById("ej-sdoc-body");
+    const saveBtn = document.getElementById("ej-sdoc-save");
+    const msgEl = document.getElementById("ej-sdoc-msg");
     function populateFolderSelect(targetSecId, selectedFldId = "", selectedSubId = "") {
       const sec = (schema.sections || []).find(s => s.id === targetSecId);
       const folders = (sec && sec.folders) ? sec.folders.filter(f => !f.link) : [];
@@ -1856,29 +1916,39 @@ unlisted: true
     secSelect.onchange = () => populateFolderSelect(secSelect.value, "", "");
     fldSelect.onchange = () => populateSubSelect(secSelect.value, fldSelect.value, "");
     if (onAfterSave) document.getElementById("ej-sdoc-cancel").onclick = onAfterSave;
-    document.getElementById("ej-sdoc-save").onclick = async () => {
+    if (needLoadFull) {
+      try {
+        const fullText = await fetchDocFullText(existing);
+        if (bodyArea) bodyArea.value = fullText;
+        if (saveBtn) saveBtn.disabled = false;
+        if (msgEl) msgEl.textContent = "";
+      } catch (e) {
+        if (saveBtn) saveBtn.disabled = false;
+        if (msgEl) msgEl.textContent = "Не удалось догрузить все части: " + e.message;
+      }
+    }
+    saveBtn.onclick = async () => {
       const title = document.getElementById("ej-sdoc-title").value.trim();
-      const rawText = document.getElementById("ej-sdoc-body").value.trim();
-      const msg = document.getElementById("ej-sdoc-msg");
-      if (!title || !rawText) { msg.textContent = "Заполни заголовок и текст."; return; }
-      if (title === SCHEMA_TITLE || title === PRESENCE_TITLE || title === META_TITLE) { msg.textContent = "Этот заголовок зарезервирован."; return; }
-      msg.textContent = "Сохранение...";
+      const rawText = bodyArea.value.trim();
+      if (!title || !rawText) { msgEl.textContent = "Заполни заголовок и текст."; return; }
+      if (title === SCHEMA_TITLE || title === PRESENCE_TITLE || title === META_TITLE) { msgEl.textContent = "Этот заголовок зарезервирован."; return; }
+      saveBtn.disabled = true;
+      msgEl.textContent = "Сохранение...";
       try {
         const secId = secSelect.value || initialSecId;
         const fldId = fldSelect.value || "";
         const subId = subSelect.disabled ? "" : (subSelect.value || "");
-        const packedBody = packDocBody(secId, fldId, subId, rawText);
-        if (existing) {
-          await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existing.id, title, body: packedBody });
-        } else {
-          if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
-          await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title, body: packedBody });
-        }
+        await saveDocWithParts(existing, secId, fldId, subId, title, rawText, (subMsg) => {
+          msgEl.textContent = subMsg;
+        });
         closeModal();
         currentPage = 1;
         await loadAllData();
         if (onAfterSave) onAfterSave();
-      } catch (e) { msg.textContent = "Ошибка: " + e.message; }
+      } catch (e) {
+        saveBtn.disabled = false;
+        msgEl.textContent = "Ошибка: " + e.message;
+      }
     };
   }
   async function boot() {
