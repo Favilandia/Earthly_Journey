@@ -61,6 +61,30 @@ unlisted: true
   align-items: center;
   gap: 0.45rem;
 }
+.ej-sections-dynamic .ej-sec-card-centered {
+  position: relative;
+  justify-content: center;
+  text-align: center;
+  padding-left: 2.8rem;
+  padding-right: 2.8rem;
+}
+.ej-sections-dynamic .ej-sec-card-centered .ej-card-body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  width: 100%;
+}
+.ej-sections-dynamic .ej-sec-card-centered .ej-card-title,
+.ej-sections-dynamic .ej-sec-card-centered .ej-card-desc {
+  text-align: center;
+}
+.ej-sections-dynamic .ej-sec-card-centered .ej-card-go {
+  position: absolute;
+  right: 1.35rem;
+  top: 50%;
+  transform: translateY(-50%);
+}
 @media (max-width: 768px) {
   .ej-desktop-only {
     display: none !important;
