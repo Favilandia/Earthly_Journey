@@ -426,34 +426,21 @@ unlisted: true
       return { id: existingDoc.id, firstBody: chunks[0], partsCount: totalParts };
     }
   }
-  function parseImportedFile(filename, rawText, stripTimestamp = true) {
+  function parseImportedFile(filename, rawText) {
     const text = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+    const title = String(filename || "Без названия").replace(/\.(txt|md)$/i, "").replace(/_/g, " ").trim();
     const parts = text.split(/\n{2,}/);
     const firstBlock = parts[0] || "";
     const firstLines = firstBlock.split("\n").map(l => l.trim()).filter(Boolean);
     const isHeaderBlock = firstLines.some(l => /^(Видео|Ссылка|Тема|Тайминг)\s*:/i.test(l));
-    let title = String(filename || "Без названия").replace(/\.(txt|md)$/i, "").replace(/_/g, " ").trim();
     let headerLines = [];
-    let mainBody = text;
+    let finalBody = text || "(пусто)";
     if (isHeaderBlock) {
-      for (const line of firstLines) {
-        const temaMatch = line.match(/^Тема\s*:\s*(.+)$/i);
-        if (temaMatch) {
-          let extracted = temaMatch[1].trim();
-          if (stripTimestamp) {
-            extracted = extracted.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s*[—–\-]\s*/, "").trim();
-          }
-          if (extracted) title = extracted;
-        } else {
-          headerLines.push(line);
-        }
-      }
-      mainBody = parts.slice(1).join("\n\n").trim();
+      headerLines = firstLines;
+      const mainBody = parts.slice(1).join("\n\n").trim();
+      const headerText = headerLines.join("\n");
+      finalBody = mainBody ? `${headerText}\n\n---\n\n${mainBody}` : headerText;
     }
-    const headerText = headerLines.join("\n");
-    const finalBody = headerText
-      ? (mainBody ? `${headerText}\n\n---\n\n${mainBody}` : headerText)
-      : (mainBody || "(пусто)");
     return { filename, title: title || "Без названия", headerLines, body: finalBody };
   }
   function countDocsInFolderDeep(sectionId, folderId) {
@@ -1815,7 +1802,7 @@ unlisted: true
       <div class="ej-editor">
         <h2 class="ej-reader-title">Пакетный импорт файлов</h2>
         <div style="font-size:0.82rem;color:#9b9890;margin-bottom:0.9rem;">
-          Формат шапки распознаётся автоматически: строка <b>Тема:</b> становится названием записи, а остальные строки шапки (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тайминг:</b> и др.) идут в начало описания перед разделителем. Длинные файлы сохраняются как одна цельная запись.
+          Название записи берётся из имени файла. Если в начале файла есть шапка (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тема:</b>, <b>Тайминг:</b>), она целиком сохраняется в начале текста перед разделителем. Длинные файлы сохраняются как одна цельная запись.
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.65rem;margin-bottom:0.9rem;">
           <div>
@@ -1894,11 +1881,10 @@ unlisted: true
         startBtn.disabled = true;
         return;
       }
-      const stripTs = true;
       parsedFiles = [];
       for (const f of files) {
         const text = await f.text();
-        parsedFiles.push(parseImportedFile(f.name, text, stripTs));
+        parsedFiles.push(parseImportedFile(f.name, text));
       }
       startBtn.disabled = false;
       const sample = parsedFiles.slice(0, 8).map(p => {
