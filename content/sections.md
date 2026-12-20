@@ -5,7 +5,7 @@ unlisted: true
 
 <div class="ej-hero ej-constellations-page ej-sections-dynamic">
 <div class="ej-topbar">
-<a href="/" class="ej-back-link">← НА ГЛАВНУЮ</a>
+<a href="/" class="ej-back-link" data-router-ignore onclick="window.location.href='/'; return false;">← НА ГЛАВНУЮ</a>
 <div id="ej-sec-auth-bar" class="ej-auth-bar"></div>
 </div>
 <main class="ej-const-wrap">
@@ -63,6 +63,7 @@ unlisted: true
   const PRESENCE_TITLE = "__user_presence__";
   const META_TITLE = "__constellation_meta__";
   const PAGE_SIZE = 12;
+  const MAX_DOC_CHARS = 60000;
   const IGNORED_BOTS = new Set(["giscus", "github-actions", "dependabot"]);
   const DEFAULT_SCHEMA = {
     admins: [],
@@ -183,6 +184,21 @@ unlisted: true
     }
     return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""} -->\n${cleanBody}`;
   }
+  function splitTextIntoChunks(text, maxLen = MAX_DOC_CHARS) {
+    const str = String(text || "");
+    if (str.length <= maxLen) return [str];
+    const chunks = [];
+    let rest = str;
+    while (rest.length > maxLen) {
+      let cut = rest.lastIndexOf("\n\n", maxLen);
+      if (cut < maxLen * 0.5) cut = rest.lastIndexOf("\n", maxLen);
+      if (cut < maxLen * 0.5) cut = maxLen;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) chunks.push(rest);
+    return chunks;
+  }
   function parseImportedFile(filename, rawText, stripTimestamp = true) {
     const text = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
     const parts = text.split(/\n{2,}/);
@@ -286,7 +302,7 @@ unlisted: true
     if (!token) {
       currentUser = null;
       isAdmin = false;
-      bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
+      bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn" data-router-ignore>ВОЙТИ ЧЕРЕЗ GITHUB</a>';
       return;
     }
     try {
@@ -314,7 +330,7 @@ unlisted: true
       localStorage.removeItem("ej_gh_token");
       currentUser = null;
       isAdmin = false;
-      bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
+      bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn" data-router-ignore>ВОЙТИ ЧЕРЕЗ GITHUB</a>';
     }
   }
   function upsertUserRecord(login, avatar, lastSeen, isPresenceRecord = false) {
@@ -1545,7 +1561,7 @@ unlisted: true
       <div class="ej-editor">
         <h2 class="ej-reader-title">Пакетный импорт файлов</h2>
         <div style="font-size:0.82rem;color:#9b9890;margin-bottom:0.9rem;">
-          Формат шапки распознаётся автоматически: строка <b>Тема:</b> становится названием записи, а остальные строки шапки (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тайминг:</b> и др.) идут в начало описания перед разделителем.
+          Формат шапки распознаётся автоматически: строка <b>Тема:</b> становится названием записи, а остальные строки шапки (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тайминг:</b> и др.) идут в начало описания перед разделителем. Файлы длиннее ${MAX_DOC_CHARS.toLocaleString("ru-RU")} символов автоматически режутся на части.
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.65rem;margin-bottom:0.9rem;">
           <div>
@@ -1635,16 +1651,25 @@ unlisted: true
         parsedFiles.push(parseImportedFile(f.name, text, stripTs));
       }
       startBtn.disabled = false;
-      const sample = parsedFiles.slice(0, 8).map(p => `<div style="margin-bottom:0.45rem;padding-bottom:0.45rem;border-bottom:1px solid rgba(255,255,255,0.06);"><div style="color:#e8e4d9;"><b>${escapeHtml(p.title)}</b></div><div style="color:#8f8c84;font-size:0.74rem;">${p.headerLines.length ? "Шапка: " + p.headerLines.length + " стр. • " : "Без шапки • "}файл: ${escapeHtml(p.filename)}</div></div>`).join("");
+      let totalChunks = 0;
+      const sample = parsedFiles.slice(0, 8).map(p => {
+        const partsCount = splitTextIntoChunks(p.body, MAX_DOC_CHARS).length;
+        const partNote = partsCount > 1 ? ` • разобьётся на ${partsCount} ч.` : "";
+        return `<div style="margin-bottom:0.45rem;padding-bottom:0.45rem;border-bottom:1px solid rgba(255,255,255,0.06);"><div style="color:#e8e4d9;"><b>${escapeHtml(p.title)}</b></div><div style="color:#8f8c84;font-size:0.74rem;">${p.headerLines.length ? "Шапка: " + p.headerLines.length + " стр. • " : "Без шапки • "}файл: ${escapeHtml(p.filename)}${partNote}</div></div>`;
+      }).join("");
+      for (const p of parsedFiles) {
+        totalChunks += splitTextIntoChunks(p.body, MAX_DOC_CHARS).length;
+      }
       const more = parsedFiles.length > 8 ? `<div style="color:#d4af6a;margin-top:0.4rem;">...и ещё ${parsedFiles.length - 8} файлов</div>` : "";
-      previewEl.innerHTML = `<div style="color:#d4af6a;margin-bottom:0.5rem;">Выбрано файлов: ${parsedFiles.length}</div>${sample}${more}`;
+      const chunkNote = totalChunks > parsedFiles.length ? ` (всего записей после нарезки: ${totalChunks})` : "";
+      previewEl.innerHTML = `<div style="color:#d4af6a;margin-bottom:0.5rem;">Выбрано файлов: ${parsedFiles.length}${chunkNote}</div>${sample}${more}`;
     }
     fileInput.onchange = refreshPreview;
     stripTsCb.onchange = refreshPreview;
     stopBtn.onclick = () => {
       importAbortFlag = true;
       stopBtn.disabled = true;
-      statusEl.textContent = "Остановка после текущего файла...";
+      statusEl.textContent = "Остановка после текущей записи...";
     };
     startBtn.onclick = async () => {
       if (parsedFiles.length === 0) return;
@@ -1666,20 +1691,34 @@ unlisted: true
           .filter(d => d.sectionId === secId && (d.folderId || "") === fldId && (d.subfolderId || "") === subId)
           .map(d => d.title.trim().toLowerCase())
       );
+      const uploadQueue = [];
+      for (const pf of parsedFiles) {
+        const parts = splitTextIntoChunks(pf.body, MAX_DOC_CHARS);
+        if (parts.length === 1) {
+          uploadQueue.push({ title: pf.title, body: parts[0] });
+        } else {
+          parts.forEach((partBody, pIdx) => {
+            uploadQueue.push({
+              title: `${pf.title} (часть ${pIdx + 1}/${parts.length})`,
+              body: partBody
+            });
+          });
+        }
+      }
       let created = 0;
       let skipped = 0;
       let failed = 0;
-      for (let i = 0; i < parsedFiles.length; i++) {
+      for (let i = 0; i < uploadQueue.length; i++) {
         if (importAbortFlag) break;
-        const item = parsedFiles[i];
-        const pct = Math.round(((i + 1) / parsedFiles.length) * 100);
+        const item = uploadQueue[i];
+        const pct = Math.round(((i + 1) / uploadQueue.length) * 100);
         if (skipDup && existingTitles.has(item.title.trim().toLowerCase())) {
           skipped++;
           barEl.style.width = pct + "%";
-          statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пропущен дубликат: ${item.title}`;
+          statusEl.textContent = `[${i + 1}/${uploadQueue.length}] Пропущен дубликат: ${item.title}`;
           continue;
         }
-        statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Загрузка: ${item.title}...`;
+        statusEl.textContent = `[${i + 1}/${uploadQueue.length}] Загрузка: ${item.title}...`;
         const packed = packDocBody(secId, fldId, subId, item.body);
         let ok = false;
         let lastErr = "";
@@ -1706,7 +1745,7 @@ unlisted: true
           } catch (e) {
             lastErr = e.message || String(e);
             if (/rate limit|secondary|abuse|submitted too quickly|403/i.test(lastErr)) {
-              statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пауза 15 сек (лимит GitHub API)...`;
+              statusEl.textContent = `[${i + 1}/${uploadQueue.length}] Пауза 15 сек (лимит GitHub API)...`;
               await sleep(15000);
             } else {
               await sleep(2000);
@@ -1718,7 +1757,7 @@ unlisted: true
           msgEl.textContent = `Ошибки: ${failed} (последняя: ${lastErr})`;
         }
         barEl.style.width = pct + "%";
-        if (i < parsedFiles.length - 1 && !importAbortFlag) {
+        if (i < uploadQueue.length - 1 && !importAbortFlag) {
           await sleep(delayMs);
         }
       }

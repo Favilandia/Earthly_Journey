@@ -4,7 +4,7 @@ title: Земной путь — Исследовательский архив
 
 <div class="ej-hero">
 <div class="ej-bg"></div>
-<a href="/sections" class="ej-burger" aria-label="Открыть разделы" title="Разделы архива">
+<a href="/sections" class="ej-burger" data-router-ignore onclick="window.location.href='/sections'; return false;" aria-label="Открыть разделы" title="Разделы архива">
 <span></span>
 <span></span>
 <span></span>
@@ -73,7 +73,7 @@ title: Земной путь — Исследовательский архив
 <p>Мы рассматриваем магию как область исследования —<br>со своими закономерностями, методами и открытыми вопросами.<br>Мы не ищем единственно верной версии, а изучаем, сравниваем<br>и сохраняем многообразие взглядов.</p>
 </div>
 <div class="ej-small-star">✦</div>
-<a href="/sections" class="ej-cta">
+<a href="/sections" class="ej-cta" data-router-ignore onclick="window.location.href='/sections'; return false;">
 <span>ПЕРЕЙТИ К РАЗДЕЛАМ</span>
 <span class="ej-arrow">→</span>
 </a>
