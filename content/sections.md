@@ -262,7 +262,8 @@ unlisted: true
   let currentPage = 1;
   let undoTimer = null;
   let undoTickInterval = null;
-  let importAbortFlag = false;
+  let ejImportAbortController = null;
+
   function getGridCols() {
     const saved = Number(localStorage.getItem("ej_sec_cols"));
     return [1, 2, 3, 4].includes(saved) ? saved : 2;
@@ -292,6 +293,37 @@ unlisted: true
   }
   function sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
+  }
+  function sleepWithAbort(ms, signal) {
+    return new Promise((resolve, reject) => {
+      const id = setTimeout(resolve, ms);
+      if (signal) {
+        if (signal.aborted) {
+          clearTimeout(id);
+          return reject(new DOMException("Импорт остановлен", "AbortError"));
+        }
+        signal.addEventListener("abort", () => {
+          clearTimeout(id);
+          reject(new DOMException("Импорт остановлен", "AbortError"));
+        }, { once: true });
+      }
+    });
+  }
+  function toBase64Utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let binary = "";
+    for (let i = 0; i < bytes.length; i++) {
+      binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+  }
+  function slugifyPathPart(str) {
+    return String(str || "item")
+      .trim()
+      .replace(/[\\/:*?"<>|]+/g, "_")
+      .replace(/\s+/g, "_")
+      .replace(/_+/g, "_")
+      .replace(/^_+|_+$/g, "");
   }
   function isBotAccount(login) {
     const lower = String(login || "").toLowerCase();
@@ -404,9 +436,7 @@ unlisted: true
   }
   async function fetchDocFullText(doc) {
     if (!doc) return "";
-    if (!getToken() || !doc.partsCount || doc.partsCount <= 1) {
-      if (!getToken()) return doc.body;
-    }
+    if (!getToken() || !doc.partsCount || doc.partsCount <= 1) return doc.body;
     try {
       const parts = await fetchDocPartComments(doc.id);
       if (parts.length === 0) return doc.body;
@@ -1070,7 +1100,10 @@ unlisted: true
     modal.style.display = "flex";
   }
   function closeModal() {
-    importAbortFlag = true;
+    if (ejImportAbortController) {
+      ejImportAbortController.abort();
+      ejImportAbortController = null;
+    }
     clearUndoToast();
     const modal = document.getElementById("ej-sec-modal");
     if (modal) modal.style.display = "none";
@@ -1813,17 +1846,207 @@ unlisted: true
       await onDone(updatedFld);
     };
   }
+  async function commitFilesSingleCommit({
+    branch = "v5",
+    files,
+    message = `Пакетный импорт (${files.length} файлов)`,
+    chunkSize = 100,
+    delayMs = 1000,
+    signal,
+    onStatus = () => {},
+    onProgress = () => {}
+  }) {
+    const token = getToken();
+    if (!token) throw new Error("Не найден токен GitHub. Войди через GitHub.");
+    if (!files || !files.length) return null;
+
+    const apiBase = `https://api.github.com/repos/${OWNER}/${REPO}`;
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json"
+    };
+
+    async function ghFetch(url, options = {}) {
+      const res = await fetch(url, { ...options, headers, signal });
+      if (!res.ok) {
+        const errBody = await res.text();
+        throw new Error(`GitHub API ${res.status}: ${errBody}`);
+      }
+      return res.json();
+    }
+
+    const chunks = [];
+    for (let i = 0; i < files.length; i += chunkSize) {
+      chunks.push(files.slice(i, i + chunkSize));
+    }
+
+    onStatus("Получение текущего состояния ветки...");
+    onProgress(5);
+    const refData = await ghFetch(`${apiBase}/git/ref/heads/${encodeURIComponent(branch)}`);
+    const latestCommitSha = refData.object.sha;
+
+    const commitData = await ghFetch(`${apiBase}/git/commits/${latestCommitSha}`);
+    let currentTreeSha = commitData.tree.sha;
+
+    for (let i = 0; i < chunks.length; i++) {
+      const chunk = chunks[i];
+      const processed = i * chunkSize + chunk.length;
+      const partLabel = chunks.length > 1 ? ` (чанк ${i + 1}/${chunks.length})` : "";
+      onStatus(`[${processed}/${files.length}] Сборка дерева${partLabel}...`);
+
+      const tree = chunk.map((file) => ({
+        path: file.path.replace(/^\/+/, ""),
+        mode: "100644",
+        type: "blob",
+        content: file.content
+      }));
+
+      const newTreeData = await ghFetch(`${apiBase}/git/trees`, {
+        method: "POST",
+        body: JSON.stringify({
+          base_tree: currentTreeSha,
+          tree
+        })
+      });
+
+      currentTreeSha = newTreeData.sha;
+      onProgress(10 + Math.round((processed / files.length) * 75));
+
+      if (i < chunks.length - 1 && delayMs > 0) {
+        await sleepWithAbort(delayMs, signal);
+      }
+    }
+
+    onStatus("Создание единого коммита...");
+    onProgress(90);
+    const newCommitData = await ghFetch(`${apiBase}/git/commits`, {
+      method: "POST",
+      body: JSON.stringify({
+        message,
+        tree: currentTreeSha,
+        parents: [latestCommitSha]
+      })
+    });
+
+    onStatus("Обновление ветки...");
+    onProgress(96);
+    await ghFetch(`${apiBase}/git/refs/heads/${encodeURIComponent(branch)}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        sha: newCommitData.sha,
+        force: false
+      })
+    });
+
+    onProgress(100);
+    onStatus(`Готово! Загружено ${files.length} файлов в ${branch} за 1 коммит.`);
+    return newCommitData.sha;
+  }
+  async function uploadFilesOneByOne({
+    branch = "v5",
+    files,
+    delayMs = 1500,
+    signal,
+    onStatus = () => {},
+    onProgress = () => {}
+  }) {
+    const token = getToken();
+    if (!token) throw new Error("Не найден токен GitHub. Войди через GitHub.");
+    if (!files || !files.length) return { uploaded: 0, errors: [] };
+
+    const apiBase = `https://api.github.com/repos/${OWNER}/${REPO}/contents`;
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      Accept: "application/vnd.github+json",
+      "Content-Type": "application/json"
+    };
+
+    let uploaded = 0;
+    const errors = [];
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const cleanPath = file.path.replace(/^\/+/, "");
+      onStatus(`[${i + 1}/${files.length}] Загрузка: ${cleanPath}...`);
+
+      try {
+        let existingSha = undefined;
+        const getRes = await fetch(
+          `${apiBase}/${cleanPath}?ref=${encodeURIComponent(branch)}`,
+          { headers, signal }
+        );
+        if (getRes.ok) {
+          const existingData = await getRes.json();
+          existingSha = existingData.sha;
+        }
+
+        const body = {
+          message: `Импорт: ${cleanPath}`,
+          content: toBase64Utf8(file.content),
+          branch
+        };
+        if (existingSha) body.sha = existingSha;
+
+        const putRes = await fetch(`${apiBase}/${cleanPath}`, {
+          method: "PUT",
+          headers,
+          body: JSON.stringify(body),
+          signal
+        });
+
+        if (!putRes.ok) {
+          const errText = await putRes.text();
+          throw new Error(`HTTP ${putRes.status}: ${errText}`);
+        }
+
+        uploaded++;
+      } catch (err) {
+        if (err.name === "AbortError") throw err;
+        errors.push({ path: cleanPath, error: err.message });
+      }
+
+      onProgress(Math.round(((i + 1) / files.length) * 100));
+      if (i < files.length - 1 && delayMs > 0) {
+        await sleepWithAbort(delayMs, signal);
+      }
+    }
+
+    onStatus(`Готово! Загружено: ${uploaded}/${files.length}. Ошибок: ${errors.length}`);
+    return { uploaded, errors };
+  }
   function openBulkImportModal(defaultSecId, defaultFldId = "", defaultSubId = "") {
     if (!currentUser) return;
-    importAbortFlag = false;
+    if (ejImportAbortController) {
+      ejImportAbortController.abort();
+      ejImportAbortController = null;
+    }
     let parsedFiles = [];
     const availableSections = (schema.sections || []).filter(s => s.type !== "group" && !s.link && (isAdmin || s.publicWrite || s.id === defaultSecId));
     const secOptionsHtml = availableSections.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === defaultSecId ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("");
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">Пакетный импорт файлов</h2>
-        <div style="font-size:0.82rem;color:#9b9890;margin-bottom:0.9rem;">
-          Название записи берётся из имени файла. Если в начале файла есть шапка (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тема:</b>, <b>Тайминг:</b>), она целиком сохраняется в начале текста перед разделителем. Длинные файлы сохраняются как одна цельная запись.
+        <div style="margin-bottom:0.85rem;">
+          <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Режим импорта</label>
+          <select id="ej-imp-mode" class="ej-const-select" style="width:100%;">
+            <option value="repo-single">В репозиторий (${OWNER}/${REPO}, ветка v5) — 1 коммит (рекомендуется)</option>
+            <option value="repo-single-each">В репозиторий (${OWNER}/${REPO}, ветка v5) — поштучно (Contents API)</option>
+            <option value="discussions">В GitHub Discussions (поштучно, сразу в списке разделов)</option>
+          </select>
+        </div>
+        <div id="ej-imp-repo-opts" style="display:grid;grid-template-columns:1fr 2fr;gap:0.65rem;margin-bottom:0.85rem;">
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Ветка</label>
+            <input type="text" id="ej-imp-branch" class="ej-ed-input" style="margin-bottom:0;" value="v5" />
+          </div>
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Папка в репозитории</label>
+            <input type="text" id="ej-imp-repo-path" class="ej-ed-input" style="margin-bottom:0;" placeholder="content/imported/..." />
+          </div>
+        </div>
+        <div style="font-size:0.8rem;color:#9b9890;margin-bottom:0.85rem;">
+          Название записи берётся из имени файла. Шапка (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тема:</b>, <b>Тайминг:</b>) сохраняется в начале текста перед разделителем.
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.65rem;margin-bottom:0.9rem;">
           <div>
@@ -1840,12 +2063,12 @@ unlisted: true
           </div>
         </div>
         <div style="display:flex;flex-direction:column;gap:0.65rem;margin-bottom:1rem;font-size:0.86rem;color:#e8e4d9;">
-          <label style="display:flex;align-items:center;gap:0.6rem;line-height:1.3;"><span>Пауза между файлами (мс):</span> <input type="number" id="ej-imp-delay" value="1200" min="300" max="10000" step="100" style="width:82px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.25rem 0.45rem;border-radius:3px;" /></label>
+          <label style="display:flex;align-items:center;gap:0.6rem;line-height:1.3;"><span>Пауза между запросами/файлами (мс):</span> <input type="number" id="ej-imp-delay" value="1000" min="200" max="10000" step="100" style="width:82px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.25rem 0.45rem;border-radius:3px;" /></label>
         </div>
         <div style="margin-bottom:0.9rem;">
           <input type="file" id="ej-imp-files" multiple accept=".txt,.md,text/plain,text/markdown" style="color:#e8e4d9;font-size:0.85rem;max-width:100%;" />
         </div>
-        <div id="ej-imp-preview" style="max-height:210px;overflow-y:auto;border:1px solid rgba(212,175,106,0.22);border-radius:4px;padding:0.65rem;font-size:0.8rem;color:#9b9890;margin-bottom:0.9rem;">
+        <div id="ej-imp-preview" style="max-height:190px;overflow-y:auto;border:1px solid rgba(212,175,106,0.22);border-radius:4px;padding:0.65rem;font-size:0.8rem;color:#9b9890;margin-bottom:0.9rem;">
           Файлы не выбраны. Можно выделить сразу десятки или сотни .txt/.md файлов.
         </div>
         <div id="ej-imp-progress-wrap" style="display:none;margin-bottom:0.9rem;">
@@ -1861,6 +2084,11 @@ unlisted: true
         </div>
       </div>
     `);
+
+    const modeSelect = document.getElementById("ej-imp-mode");
+    const repoOpts = document.getElementById("ej-imp-repo-opts");
+    const branchInput = document.getElementById("ej-imp-branch");
+    const repoPathInput = document.getElementById("ej-imp-repo-path");
     const secSelect = document.getElementById("ej-imp-sec");
     const fldSelect = document.getElementById("ej-imp-fld");
     const subSelect = document.getElementById("ej-imp-sub");
@@ -1873,12 +2101,25 @@ unlisted: true
     const barEl = document.getElementById("ej-imp-bar");
     const statusEl = document.getElementById("ej-imp-status");
     const msgEl = document.getElementById("ej-imp-msg");
+
+    function updateDefaultRepoPath() {
+      const sec = (schema.sections || []).find(s => s.id === secSelect.value);
+      const fld = sec && (sec.folders || []).find(f => f.id === fldSelect.value);
+      const sub = fld && Array.isArray(fld.subfolders) ? fld.subfolders.find(sf => sf.id === subSelect.value) : null;
+      const parts = ["content", "imported"];
+      if (sec) parts.push(slugifyPathPart(sec.title));
+      if (fld) parts.push(slugifyPathPart(fld.title));
+      if (sub) parts.push(slugifyPathPart(sub.title));
+      repoPathInput.value = parts.join("/");
+    }
+
     function populateFolders(secId, selFld = "", selSub = "") {
       const sec = (schema.sections || []).find(s => s.id === secId);
       const folders = (sec && sec.folders) ? sec.folders.filter(f => !f.link) : [];
       fldSelect.innerHTML = `<option value="">Корень раздела</option>` + folders.map(f => `<option value="${escapeHtml(f.id)}" ${f.id === selFld ? "selected" : ""}>❖ ${escapeHtml(f.title)}</option>`).join("");
       populateSubfolders(secId, fldSelect.value, selSub);
     }
+
     function populateSubfolders(secId, fldId, selSub = "") {
       const sec = (schema.sections || []).find(s => s.id === secId);
       const fld = sec && (sec.folders || []).find(f => f.id === fldId);
@@ -1890,10 +2131,19 @@ unlisted: true
         subSelect.disabled = false;
         subSelect.innerHTML = `<option value="">Корень папки</option>` + subs.map(sf => `<option value="${escapeHtml(sf.id)}" ${sf.id === selSub ? "selected" : ""}>❖ ${escapeHtml(sf.title)}</option>`).join("");
       }
+      updateDefaultRepoPath();
     }
+
+    modeSelect.onchange = () => {
+      repoOpts.style.display = modeSelect.value === "discussions" ? "none" : "grid";
+      delayInput.value = modeSelect.value === "repo-single" ? "1000" : "1500";
+    };
+
     populateFolders(secSelect.value, defaultFldId, defaultSubId);
     secSelect.onchange = () => populateFolders(secSelect.value, "", "");
     fldSelect.onchange = () => populateSubfolders(secSelect.value, fldSelect.value, "");
+    subSelect.onchange = updateDefaultRepoPath;
+
     async function refreshPreview() {
       const files = Array.from(fileInput.files || []);
       if (files.length === 0) {
@@ -1916,97 +2166,153 @@ unlisted: true
       const more = parsedFiles.length > 8 ? `<div style="color:#d4af6a;margin-top:0.4rem;">...и ещё ${parsedFiles.length - 8} файлов</div>` : "";
       previewEl.innerHTML = `<div style="color:#d4af6a;margin-bottom:0.5rem;">Выбрано файлов: ${parsedFiles.length}</div>${sample}${more}`;
     }
+
     fileInput.onchange = refreshPreview;
+
     stopBtn.onclick = () => {
-      importAbortFlag = true;
+      if (ejImportAbortController) ejImportAbortController.abort();
       stopBtn.disabled = true;
-      statusEl.textContent = "Остановка после текущего файла...";
+      statusEl.textContent = "Остановка...";
     };
+
     startBtn.onclick = async () => {
       if (parsedFiles.length === 0) return;
-      if (!targetCategoryId) { msgEl.textContent = "Не найдена категория в GitHub Discussions."; return; }
-      importAbortFlag = false;
+      const mode = modeSelect.value;
+      const delayMs = Math.max(200, Number(delayInput.value) || 1000);
+
+      if (ejImportAbortController) ejImportAbortController.abort();
+      ejImportAbortController = new AbortController();
+      const signal = ejImportAbortController.signal;
+
       startBtn.disabled = true;
       fileInput.disabled = true;
+      modeSelect.disabled = true;
       stopBtn.style.display = "inline-flex";
       stopBtn.disabled = false;
       progWrap.style.display = "block";
+      barEl.style.width = "0%";
       msgEl.textContent = "";
-      const secId = secSelect.value;
-      const fldId = fldSelect.value || "";
-      const subId = subSelect.disabled ? "" : (subSelect.value || "");
-      const skipDup = true;
-      const delayMs = Math.max(300, Number(delayInput.value) || 1200);
-      const existingTitles = new Set(
-        allDocs
-          .filter(d => d.sectionId === secId && (d.folderId || "") === fldId && (d.subfolderId || "") === subId)
-          .map(d => d.title.trim().toLowerCase())
-      );
-      let created = 0;
-      let skipped = 0;
-      let failed = 0;
-      for (let i = 0; i < parsedFiles.length; i++) {
-        if (importAbortFlag) break;
-        const item = parsedFiles[i];
-        const pct = Math.round(((i + 1) / parsedFiles.length) * 100);
-        if (skipDup && existingTitles.has(item.title.trim().toLowerCase())) {
-          skipped++;
-          barEl.style.width = pct + "%";
-          statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пропущен дубликат: ${item.title}`;
-          continue;
-        }
-        statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Загрузка: ${item.title}...`;
-        let ok = false;
-        let lastErr = "";
-        for (let attempt = 0; attempt < 3; attempt++) {
-          if (importAbortFlag) break;
-          try {
-            const saved = await saveDocWithParts(null, secId, fldId, subId, item.title, item.body, (subMsg) => {
-              statusEl.textContent = `[${i + 1}/${parsedFiles.length}] ${item.title} — ${subMsg}`;
+
+      try {
+        if (mode === "repo-single" || mode === "repo-single-each") {
+          const branch = (branchInput.value || "v5").trim();
+          const baseDir = (repoPathInput.value || "content/imported").trim().replace(/^\/+|\/+$/g, "");
+          const filesToUpload = parsedFiles.map(item => {
+            const safeName = slugifyPathPart(item.title) + ".md";
+            const safeTitle = String(item.title || "").replace(/"/g, '\\"');
+            const mdContent = `---\ntitle: "${safeTitle}"\n---\n\n${item.body}\n`;
+            return { path: `${baseDir}/${safeName}`, content: mdContent };
+          });
+
+          const onStatus = (text) => { statusEl.textContent = text; };
+          const onProgress = (pct) => { barEl.style.width = pct + "%"; };
+
+          if (mode === "repo-single") {
+            const sha = await commitFilesSingleCommit({
+              branch,
+              files: filesToUpload,
+              message: `Пакетный импорт (${filesToUpload.length} файлов)`,
+              chunkSize: 100,
+              delayMs,
+              signal,
+              onStatus,
+              onProgress
             });
-            allDocs.push({
-              id: saved.id,
-              title: item.title,
-              body: saved.firstBody,
-              sectionId: secId,
-              folderId: fldId,
-              subfolderId: subId,
-              partsCount: saved.partsCount,
-              updatedAt: new Date().toISOString(),
-              author: currentUser.login,
-              avatar: currentUser.avatar_url || ""
+            msgEl.textContent = sha ? `Коммит: ${sha.slice(0, 7)}` : "";
+          } else {
+            const result = await uploadFilesOneByOne({
+              branch,
+              files: filesToUpload,
+              delayMs,
+              signal,
+              onStatus,
+              onProgress
             });
-            existingTitles.add(item.title.trim().toLowerCase());
-            created++;
-            ok = true;
-            break;
-          } catch (e) {
-            lastErr = e.message || String(e);
-            if (/rate limit|secondary|abuse|submitted too quickly|403/i.test(lastErr)) {
-              statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пауза 15 сек (лимит GitHub API)...`;
-              await sleep(15000);
-            } else {
-              await sleep(2000);
+            if (result.errors.length > 0) {
+              msgEl.textContent = `Ошибок: ${result.errors.length} (первая: ${result.errors[0].error})`;
             }
           }
+          return;
         }
-        if (!ok && !importAbortFlag) {
-          failed++;
-          msgEl.textContent = `Ошибки: ${failed} (последняя: ${lastErr})`;
+
+        if (!targetCategoryId) { msgEl.textContent = "Не найдена категория в GitHub Discussions."; return; }
+        const secId = secSelect.value;
+        const fldId = fldSelect.value || "";
+        const subId = subSelect.disabled ? "" : (subSelect.value || "");
+        const existingTitles = new Set(
+          allDocs
+            .filter(d => d.sectionId === secId && (d.folderId || "") === fldId && (d.subfolderId || "") === subId)
+            .map(d => d.title.trim().toLowerCase())
+        );
+        let created = 0, skipped = 0, failed = 0;
+        for (let i = 0; i < parsedFiles.length; i++) {
+          if (signal.aborted) break;
+          const item = parsedFiles[i];
+          const pct = Math.round(((i + 1) / parsedFiles.length) * 100);
+          if (existingTitles.has(item.title.trim().toLowerCase())) {
+            skipped++;
+            barEl.style.width = pct + "%";
+            statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пропущен дубликат: ${item.title}`;
+            continue;
+          }
+          statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Загрузка: ${item.title}...`;
+          let ok = false, lastErr = "";
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (signal.aborted) break;
+            try {
+              const saved = await saveDocWithParts(null, secId, fldId, subId, item.title, item.body, (subMsg) => {
+                statusEl.textContent = `[${i + 1}/${parsedFiles.length}] ${item.title} — ${subMsg}`;
+              });
+              allDocs.push({
+                id: saved.id,
+                title: item.title,
+                body: saved.firstBody,
+                sectionId: secId,
+                folderId: fldId,
+                subfolderId: subId,
+                partsCount: saved.partsCount,
+                updatedAt: new Date().toISOString(),
+                author: currentUser.login,
+                avatar: currentUser.avatar_url || ""
+              });
+              existingTitles.add(item.title.trim().toLowerCase());
+              created++;
+              ok = true;
+              break;
+            } catch (e) {
+              lastErr = e.message || String(e);
+              if (/rate limit|secondary|abuse|submitted too quickly|403/i.test(lastErr)) {
+                statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пауза 15 сек (лимит GitHub API)...`;
+                await sleepWithAbort(15000, signal);
+              } else {
+                await sleepWithAbort(2000, signal);
+              }
+            }
+          }
+          if (!ok && !signal.aborted) {
+            failed++;
+            msgEl.textContent = `Ошибки: ${failed} (последняя: ${lastErr})`;
+          }
+          barEl.style.width = pct + "%";
+          if (i < parsedFiles.length - 1 && !signal.aborted) await sleepWithAbort(delayMs, signal);
         }
-        barEl.style.width = pct + "%";
-        if (i < parsedFiles.length - 1 && !importAbortFlag) {
-          await sleep(delayMs);
+        statusEl.textContent = signal.aborted
+          ? `Остановлено. Загружено: ${created}, пропущено: ${skipped}, ошибок: ${failed}.`
+          : `Готово! Загружено: ${created}, пропущено: ${skipped}, ошибок: ${failed}.`;
+        renderView();
+      } catch (err) {
+        if (err.name === "AbortError") {
+          statusEl.textContent = "Импорт остановлен.";
+        } else {
+          statusEl.textContent = `Ошибка: ${err.message}`;
         }
+      } finally {
+        ejImportAbortController = null;
+        stopBtn.style.display = "none";
+        fileInput.disabled = false;
+        modeSelect.disabled = false;
+        startBtn.disabled = false;
       }
-      stopBtn.style.display = "none";
-      fileInput.disabled = false;
-      startBtn.disabled = false;
-      const doneText = importAbortFlag
-        ? `Остановлено. Загружено: ${created}, пропущено: ${skipped}, ошибок: ${failed}.`
-        : `Готово! Загружено: ${created}, пропущено: ${skipped}, ошибок: ${failed}.`;
-      statusEl.textContent = doneText;
-      renderView();
     };
   }
   function openBulkDeleteModal(label, docsToDelete, onDone) {
