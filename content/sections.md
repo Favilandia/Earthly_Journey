@@ -3,7 +3,127 @@ title: Разделы — Earthly Journey
 unlisted: true
 ---
 
-<div class="ej-hero ej-constellations-page ej-sections-dynamic">
+<style>
+.ej-sections-dynamic {
+  overflow-x: hidden;
+}
+.ej-sections-dynamic .ej-const-wrap {
+  width: 100%;
+  box-sizing: border-box;
+  transition: max-width 0.2s ease;
+}
+.ej-sections-dynamic[data-cols="3"] .ej-const-wrap {
+  max-width: 1480px;
+}
+.ej-sections-dynamic[data-cols="4"] .ej-const-wrap {
+  max-width: 1760px;
+}
+.ej-sections-dynamic .ej-grid {
+  display: grid;
+  grid-template-columns: repeat(var(--ej-cols, 2), minmax(0, 1fr));
+  width: 100%;
+  box-sizing: border-box;
+}
+.ej-sections-dynamic .ej-card,
+.ej-sections-dynamic .ej-card-body {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.ej-sections-dynamic .ej-card-title,
+.ej-sections-dynamic .ej-card-desc,
+.ej-sections-dynamic .ej-const-meta {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+.ej-sections-dynamic[data-cols="3"] .ej-card-title {
+  font-size: 1.08rem;
+}
+.ej-sections-dynamic[data-cols="4"] .ej-card-title {
+  font-size: 0.98rem;
+  line-height: 1.3;
+}
+.ej-sections-dynamic[data-cols="4"] .ej-card-desc {
+  font-size: 0.8rem;
+}
+.ej-sections-dynamic[data-cols="3"] .ej-card,
+.ej-sections-dynamic[data-cols="4"] .ej-card {
+  padding: 1.1rem 1.15rem;
+}
+.ej-view-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+.ej-sections-dynamic .ej-sort-box {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+@media (max-width: 768px) {
+  .ej-desktop-only {
+    display: none !important;
+  }
+  .ej-sections-dynamic .ej-const-wrap {
+    padding-left: 0.85rem !important;
+    padding-right: 0.85rem !important;
+    max-width: 100% !important;
+  }
+  .ej-sections-dynamic .ej-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0.85rem !important;
+  }
+  .ej-sections-dynamic .ej-card {
+    padding: 1rem 0.95rem !important;
+    overflow: hidden;
+  }
+  .ej-sections-dynamic .ej-card-title {
+    font-size: 1.05rem !important;
+    line-height: 1.3 !important;
+  }
+  .ej-sections-dynamic .ej-card-desc {
+    font-size: 0.82rem !important;
+    line-height: 1.45 !important;
+  }
+  .ej-sections-dynamic .ej-card-go {
+    display: none;
+  }
+  .ej-sections-dynamic .ej-const-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.65rem;
+  }
+  .ej-sections-dynamic .ej-toolbar-left,
+  .ej-sections-dynamic .ej-toolbar-right {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 100%;
+  }
+  .ej-sections-dynamic .ej-sort-box {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .ej-sections-dynamic .ej-const-select {
+    flex: 1;
+    max-width: 210px;
+  }
+  .ej-sections-dynamic .ej-action-btn,
+  .ej-sections-dynamic .ej-cta-sm {
+    font-size: 0.72rem;
+    padding: 0.5rem 0.75rem;
+  }
+  .ej-sections-dynamic .ej-pagination {
+    gap: 0.5rem;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}
+</style>
+
+<div id="ej-sec-root" class="ej-hero ej-constellations-page ej-sections-dynamic" data-cols="2">
 <div class="ej-topbar">
 <a href="/" class="ej-back-link" data-router-ignore onclick="window.location.href='/'; return false;">← НА ГЛАВНУЮ</a>
 <div id="ej-sec-auth-bar" class="ej-auth-bar"></div>
@@ -22,7 +142,8 @@ unlisted: true
 <button id="ej-sec-back-parent" class="ej-action-btn" style="display:none;">← НАЗАД В РАЗДЕЛ</button>
 <button id="ej-sec-users-btn" class="ej-action-btn" style="display:none;">✦ УЧАСТНИКИ</button>
 <button id="ej-sec-manage-btn" class="ej-action-btn" style="display:none;">⚙ УПРАВЛЕНИЕ РАЗДЕЛАМИ</button>
-<div id="ej-sec-sort-box" class="ej-sort-box" style="display:none;">
+<div id="ej-sec-view-controls" class="ej-view-controls" style="display:none;">
+<div class="ej-sort-box">
 <label for="ej-sec-sort" class="ej-sort-label">Сортировка:</label>
 <select id="ej-sec-sort" class="ej-const-select">
 <option value="date-desc">Сначала новые</option>
@@ -30,6 +151,26 @@ unlisted: true
 <option value="name-asc">По названию (А → Я)</option>
 <option value="name-desc">По названию (Я → А)</option>
 </select>
+</div>
+<div class="ej-sort-box ej-desktop-only">
+<label for="ej-sec-cols" class="ej-sort-label">Сетка:</label>
+<select id="ej-sec-cols" class="ej-const-select">
+<option value="1">1 кол.</option>
+<option value="2">2 кол.</option>
+<option value="3">3 кол.</option>
+<option value="4">4 кол.</option>
+</select>
+</div>
+<div class="ej-sort-box">
+<label for="ej-sec-pagesize" class="ej-sort-label">На странице:</label>
+<select id="ej-sec-pagesize" class="ej-const-select">
+<option value="12">12</option>
+<option value="24">24</option>
+<option value="48">48</option>
+<option value="96">96</option>
+<option value="all">Все</option>
+</select>
+</div>
 </div>
 </div>
 <div class="ej-toolbar-right">
@@ -62,7 +203,6 @@ unlisted: true
   const SCHEMA_TITLE = "__sections_schema__";
   const PRESENCE_TITLE = "__user_presence__";
   const META_TITLE = "__constellation_meta__";
-  const PAGE_SIZE = 12;
   const MAX_DOC_CHARS = 60000;
   const IGNORED_BOTS = new Set(["giscus", "github-actions", "dependabot"]);
   const DEFAULT_SCHEMA = {
@@ -99,6 +239,20 @@ unlisted: true
   let undoTimer = null;
   let undoTickInterval = null;
   let importAbortFlag = false;
+  function getGridCols() {
+    const saved = Number(localStorage.getItem("ej_sec_cols"));
+    return [1, 2, 3, 4].includes(saved) ? saved : 2;
+  }
+  function getPageSizeValue() {
+    const saved = localStorage.getItem("ej_sec_page_size");
+    return ["12", "24", "48", "96", "all"].includes(saved) ? saved : "12";
+  }
+  function applyGridCols(cols) {
+    const root = document.getElementById("ej-sec-root");
+    const grid = document.getElementById("ej-sec-grid");
+    if (root) root.setAttribute("data-cols", String(cols));
+    if (grid) grid.style.setProperty("--ej-cols", String(cols));
+  }
   function getToken() {
     return localStorage.getItem("ej_gh_token");
   }
@@ -651,10 +805,15 @@ unlisted: true
     });
     return arr;
   }
-  function renderPagination(totalItems) {
+  function renderPagination(totalItems, pageSize) {
     const pagEl = document.getElementById("ej-sec-pagination");
     if (!pagEl) return;
-    const totalPages = Math.ceil(totalItems / PAGE_SIZE);
+    if (pageSize >= totalItems) {
+      pagEl.style.display = "none";
+      pagEl.innerHTML = "";
+      return;
+    }
+    const totalPages = Math.ceil(totalItems / pageSize);
     if (totalPages <= 1) {
       pagEl.style.display = "none";
       pagEl.innerHTML = "";
@@ -694,8 +853,9 @@ unlisted: true
     const importBtn = document.getElementById("ej-sec-import-btn");
     const newFolderBtn = document.getElementById("ej-sec-new-folder");
     const newDocBtn = document.getElementById("ej-sec-new-doc");
-    const sortBox = document.getElementById("ej-sec-sort-box");
+    const viewControls = document.getElementById("ej-sec-view-controls");
     const sortSelect = document.getElementById("ej-sec-sort");
+    const pageSizeSelect = document.getElementById("ej-sec-pagesize");
     const pagEl = document.getElementById("ej-sec-pagination");
     if (!grid) return;
     const currentSection = activeSectionId
@@ -707,9 +867,10 @@ unlisted: true
       activeSubfolderId = null;
     }
     if (!currentSection) {
+      applyGridCols(2);
       if (backRootBtn) backRootBtn.style.display = "none";
       if (backParentBtn) backParentBtn.style.display = "none";
-      if (sortBox) sortBox.style.display = "none";
+      if (viewControls) viewControls.style.display = "none";
       if (importBtn) importBtn.style.display = "none";
       if (newFolderBtn) newFolderBtn.style.display = "none";
       if (newDocBtn) newDocBtn.style.display = "none";
@@ -753,6 +914,7 @@ unlisted: true
         };
       });
     } else {
+      applyGridCols(getGridCols());
       const folders = currentSection.folders || [];
       const currentFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
       if (activeFolderId && !currentFolder) {
@@ -782,7 +944,7 @@ unlisted: true
         else manageBtn.textContent = "⚙ УПРАВЛЕНИЕ РАЗДЕЛОМ";
         manageBtn.style.display = isAdmin ? "inline-flex" : "none";
       }
-      if (sortBox) sortBox.style.display = "flex";
+      if (viewControls) viewControls.style.display = "flex";
       if (importBtn) importBtn.style.display = writable ? "inline-flex" : "none";
       if (newFolderBtn) {
         if (isAdmin && !currentSubfolder) {
@@ -807,6 +969,8 @@ unlisted: true
         }
       }
       const sortMode = sortSelect ? sortSelect.value : "date-desc";
+      const psRaw = pageSizeSelect ? pageSizeSelect.value : getPageSizeValue();
+      const pageSize = psRaw === "all" ? Infinity : (Number(psRaw) || 12);
       const sectionDocs = allDocs.filter(d => {
         if (d.sectionId !== currentSection.id) return false;
         if (currentSubfolder) return d.folderId === currentFolder.id && d.subfolderId === currentSubfolder.id;
@@ -820,9 +984,9 @@ unlisted: true
       if (status) {
         status.textContent = totalItems === 0 ? "Здесь пока пусто." : "";
       }
-      renderPagination(sortedDocs.length);
-      const start = (currentPage - 1) * PAGE_SIZE;
-      const pageDocs = sortedDocs.slice(start, start + PAGE_SIZE);
+      renderPagination(sortedDocs.length, pageSize);
+      const start = pageSize === Infinity ? 0 : (currentPage - 1) * pageSize;
+      const pageDocs = pageSize === Infinity ? sortedDocs : sortedDocs.slice(start, start + pageSize);
       const foldersHtml = visibleFolders.map(fld => {
         const isSub = Boolean(currentFolder);
         const cnt = isSub
@@ -847,7 +1011,8 @@ unlisted: true
         `;
       }).join("");
       const docsHtml = pageDocs.map(d => {
-        const snippet = d.body.replace(/[#>*`_\[\]]/g, "").replace(/\s*---\s*/g, " • ").slice(0, 180) + (d.body.length > 180 ? "..." : "");
+        const cleanPreview = d.body.replace(/={3,}/g, "").replace(/[#>*`_\[\]]/g, "").replace(/\s*---\s*/g, " • ").replace(/\s+/g, " ").trim();
+        const snippet = cleanPreview.slice(0, 160) + (cleanPreview.length > 160 ? "..." : "");
         const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
         return `
           <div class="ej-card ej-const-card ej-doc-card" data-doc-id="${escapeHtml(d.id)}">
@@ -1328,6 +1493,7 @@ unlisted: true
             <button id="ej-sfmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
             <button id="ej-sfmgr-import" class="ej-action-btn">⇧ Импорт файлов</button>
             <button id="ej-sfmgr-settings" class="ej-action-btn">✎ Настроить папку</button>
+            ${totalDeep > 0 ? `<button id="ej-sfmgr-clear" class="ej-action-btn ej-danger">🗑 Очистить папку (${totalDeep})</button>` : ""}
           </div>
           <div id="ej-sfmgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Подпапки</div>
@@ -1354,6 +1520,13 @@ unlisted: true
       };
       document.getElementById("ej-sfmgr-add-doc").onclick = () => openDocEditor(null, () => renderFolderView());
       document.getElementById("ej-sfmgr-import").onclick = () => openBulkImportModal(sectionId, folderId, "");
+      const clearFolderBtn = document.getElementById("ej-sfmgr-clear");
+      if (clearFolderBtn) {
+        clearFolderBtn.onclick = () => {
+          const allFolderDocs = allDocs.filter(d => d.sectionId === sectionId && d.folderId === folderId);
+          openBulkDeleteModal(folder.title, allFolderDocs, () => renderFolderView());
+        };
+      }
       document.getElementById("ej-sfmgr-settings").onclick = () => {
         openFolderForm(folder, false, async (updatedFld) => {
           renderFolderView("Сохранение...");
@@ -1479,6 +1652,7 @@ unlisted: true
             <button id="ej-submgr-add-doc" class="ej-action-btn">+ Создать запись</button>
             <button id="ej-submgr-import" class="ej-action-btn">⇧ Импорт файлов</button>
             <button id="ej-submgr-settings" class="ej-action-btn">✎ Настроить подпапку</button>
+            ${subDocs.length > 0 ? `<button id="ej-submgr-clear" class="ej-action-btn ej-danger">🗑 Очистить подпапку (${subDocs.length})</button>` : ""}
           </div>
           <div id="ej-submgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Записи в подпапке</div>
@@ -1487,6 +1661,12 @@ unlisted: true
       `);
       document.getElementById("ej-submgr-add-doc").onclick = () => openDocEditor(null, () => renderSubfolderView());
       document.getElementById("ej-submgr-import").onclick = () => openBulkImportModal(sectionId, folderId, subfolderId);
+      const clearSubBtn = document.getElementById("ej-submgr-clear");
+      if (clearSubBtn) {
+        clearSubBtn.onclick = () => {
+          openBulkDeleteModal(subfolder.title, subDocs, () => renderSubfolderView());
+        };
+      }
       document.getElementById("ej-submgr-settings").onclick = () => {
         openFolderForm(subfolder, true, async (updatedSub) => {
           renderSubfolderView("Сохранение...");
@@ -1822,6 +2002,107 @@ unlisted: true
       renderView();
     };
   }
+  function openBulkDeleteModal(label, docsToDelete, onDone) {
+    if (!isAdmin || !Array.isArray(docsToDelete) || docsToDelete.length === 0) return;
+    let stopFlag = false;
+    openModal(`
+      <div class="ej-editor">
+        <h2 class="ej-reader-title">Очистка: ${escapeHtml(label)}</h2>
+        <div style="font-size:0.86rem;color:#e8e4d9;margin-bottom:0.9rem;">
+          Будут <b>безвозвратно удалены</b> все записи из этой папки (включая вложенные подпапки): <b>${docsToDelete.length}</b> шт. Сама папка и её структура останутся.
+        </div>
+        <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:1rem;font-size:0.86rem;color:#e8e4d9;">
+          <span>Пауза между удалениями (мс):</span>
+          <input type="number" id="ej-del-delay" value="1500" min="300" max="10000" step="100" style="width:82px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.25rem 0.45rem;border-radius:3px;" />
+        </div>
+        <div id="ej-del-progress-wrap" style="display:none;margin-bottom:0.9rem;">
+          <div style="height:6px;background:#1c2030;border-radius:3px;overflow:hidden;margin-bottom:0.45rem;">
+            <div id="ej-del-bar" style="height:100%;width:0%;background:#c96b6b;transition:width 0.25s;"></div>
+          </div>
+          <div id="ej-del-status" style="font-size:0.82rem;color:#e08a8a;"></div>
+        </div>
+        <div class="ej-ed-footer" style="flex-wrap:wrap;">
+          <button id="ej-del-start" class="ej-action-btn ej-danger">Удалить всё (${docsToDelete.length})</button>
+          <button id="ej-del-stop" class="ej-action-btn" style="display:none;">Остановить</button>
+          <button id="ej-del-back" class="ej-action-btn">Назад</button>
+          <span id="ej-del-msg" style="font-size:0.82rem;color:#b89968;"></span>
+        </div>
+      </div>
+    `);
+    const delayInput = document.getElementById("ej-del-delay");
+    const progWrap = document.getElementById("ej-del-progress-wrap");
+    const barEl = document.getElementById("ej-del-bar");
+    const statusEl = document.getElementById("ej-del-status");
+    const startBtn = document.getElementById("ej-del-start");
+    const stopBtn = document.getElementById("ej-del-stop");
+    const backBtn = document.getElementById("ej-del-back");
+    const msgEl = document.getElementById("ej-del-msg");
+    backBtn.onclick = () => { stopFlag = true; if (onDone) onDone(); };
+    stopBtn.onclick = () => {
+      stopFlag = true;
+      stopBtn.disabled = true;
+      statusEl.textContent = "Остановка после текущей записи...";
+    };
+    startBtn.onclick = async () => {
+      if (!confirm(`Точно удалить ${docsToDelete.length} записей из «${label}» безвозвратно?`)) return;
+      stopFlag = false;
+      startBtn.disabled = true;
+      backBtn.disabled = true;
+      stopBtn.style.display = "inline-flex";
+      stopBtn.disabled = false;
+      progWrap.style.display = "block";
+      msgEl.textContent = "";
+      const delayMs = Math.max(300, Number(delayInput.value) || 1500);
+      let deleted = 0;
+      let failed = 0;
+      for (let i = 0; i < docsToDelete.length; i++) {
+        if (stopFlag) break;
+        const doc = docsToDelete[i];
+        const pct = Math.round(((i + 1) / docsToDelete.length) * 100);
+        statusEl.textContent = `[${i + 1}/${docsToDelete.length}] Удаление: ${doc.title}...`;
+        let ok = false;
+        let lastErr = "";
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (stopFlag) break;
+          try {
+            await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+            allDocs = allDocs.filter(x => x.id !== doc.id);
+            deleted++;
+            ok = true;
+            break;
+          } catch (e) {
+            lastErr = e.message || String(e);
+            if (/not found|could not resolve/i.test(lastErr)) {
+              allDocs = allDocs.filter(x => x.id !== doc.id);
+              ok = true;
+              break;
+            }
+            if (/rate limit|secondary|abuse|submitted too quickly|403/i.test(lastErr)) {
+              statusEl.textContent = `[${i + 1}/${docsToDelete.length}] Пауза 15 сек (лимит GitHub API)...`;
+              await sleep(15000);
+            } else {
+              await sleep(2000);
+            }
+          }
+        }
+        if (!ok && !stopFlag) {
+          failed++;
+          msgEl.textContent = `Ошибки: ${failed} (последняя: ${lastErr})`;
+        }
+        barEl.style.width = pct + "%";
+        if (i < docsToDelete.length - 1 && !stopFlag) {
+          await sleep(delayMs);
+        }
+      }
+      stopBtn.style.display = "none";
+      backBtn.disabled = false;
+      startBtn.style.display = "none";
+      statusEl.textContent = stopFlag
+        ? `Остановлено. Удалено: ${deleted}, ошибок: ${failed}.`
+        : `Готово! Удалено: ${deleted}, ошибок: ${failed}.`;
+      renderView();
+    };
+  }
   async function openReader(doc, section) {
     const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
     const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
@@ -1959,6 +2240,23 @@ unlisted: true
     currentPage = 1;
     clearUndoToast();
     if (presenceTimer) clearInterval(presenceTimer);
+    const colsSelect = document.getElementById("ej-sec-cols");
+    const pageSizeSelect = document.getElementById("ej-sec-pagesize");
+    if (colsSelect) {
+      colsSelect.value = String(getGridCols());
+      colsSelect.onchange = () => {
+        localStorage.setItem("ej_sec_cols", colsSelect.value);
+        applyGridCols(Number(colsSelect.value) || 2);
+      };
+    }
+    if (pageSizeSelect) {
+      pageSizeSelect.value = getPageSizeValue();
+      pageSizeSelect.onchange = () => {
+        localStorage.setItem("ej_sec_page_size", pageSizeSelect.value);
+        currentPage = 1;
+        renderView();
+      };
+    }
     document.getElementById("ej-sec-back-root").onclick = () => {
       clearUndoToast();
       activeSectionId = null;
