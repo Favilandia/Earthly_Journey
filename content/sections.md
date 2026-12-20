@@ -33,6 +33,7 @@ unlisted: true
 </div>
 </div>
 <div class="ej-toolbar-right">
+<button id="ej-sec-import-btn" class="ej-action-btn" style="display:none;">⇧ ИМПОРТ ФАЙЛОВ</button>
 <button id="ej-sec-new-folder" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ПАПКУ</button>
 <button id="ej-sec-new-doc" class="ej-cta ej-cta-sm" style="display:none;">+ СОЗДАТЬ ЗАПИСЬ</button>
 </div>
@@ -63,7 +64,6 @@ unlisted: true
   const META_TITLE = "__constellation_meta__";
   const PAGE_SIZE = 12;
   const IGNORED_BOTS = new Set(["giscus", "github-actions", "dependabot"]);
-
   const DEFAULT_SCHEMA = {
     admins: [],
     userNames: {},
@@ -80,7 +80,6 @@ unlisted: true
       }
     ]
   };
-
   let currentUser = null;
   let isAdmin = false;
   let repoId = null;
@@ -92,18 +91,16 @@ unlisted: true
   let usersDirectory = new Map();
   let myPresenceId = null;
   let presenceTimer = null;
-
   let activeSectionId = null;
   let activeFolderId = null;
+  let activeSubfolderId = null;
   let currentPage = 1;
-
   let undoTimer = null;
   let undoTickInterval = null;
-
+  let importAbortFlag = false;
   function getToken() {
     return localStorage.getItem("ej_gh_token");
   }
-
   function escapeHtml(str) {
     return String(str || "")
       .replace(/&/g, "&amp;")
@@ -111,11 +108,12 @@ unlisted: true
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;");
   }
-
   function genId(prefix) {
     return prefix + "_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   }
-
+  function sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
   function isBotAccount(login) {
     const lower = String(login || "").toLowerCase();
     if (!lower || lower === "unknown") return true;
@@ -123,24 +121,20 @@ unlisted: true
     if (lower.endsWith("[bot]") || lower.endsWith("-bot")) return true;
     return false;
   }
-
   function isOwnerLogin(login) {
     return String(login || "").toLowerCase() === OWNER.toLowerCase();
   }
-
   function isAdminLogin(login) {
     if (!login) return false;
     if (isOwnerLogin(login)) return true;
     const lower = String(login).toLowerCase();
     return (schema.admins || []).some(a => String(a).toLowerCase() === lower);
   }
-
   function getUserDisplayName(login) {
     if (!login) return "";
     const custom = schema.userNames && schema.userNames[String(login).toLowerCase()];
     return custom ? custom : login;
   }
-
   function formatLastSeen(isoDate) {
     if (!isoDate) return { text: "Не заходил(а)", online: false };
     const ts = new Date(isoDate).getTime();
@@ -157,7 +151,6 @@ unlisted: true
     const months = Math.floor(days / 30);
     return { text: months + " мес. назад", online: false };
   }
-
   function renderMarkdown(md) {
     let html = escapeHtml(md);
     html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
@@ -174,21 +167,58 @@ unlisted: true
     html = html.replace(/\n/g, '<br>');
     return '<p>' + html + '</p>';
   }
-
   function parseDocBody(rawBody) {
-    const match = String(rawBody || "").match(/^<!--\s*ej:sec=([^;]*);fld=([^\s>]*)\s*-->\r?\n?/);
+    const match = String(rawBody || "").match(/^<!--\s*ej:sec=([^;]*);fld=([^;\s>]*)(?:;sub=([^\s>]*))?\s*-->\r?\n?/);
     if (!match) return null;
     return {
       sectionId: match[1] || "",
       folderId: match[2] || "",
+      subfolderId: match[3] || "",
       cleanBody: rawBody.slice(match[0].length)
     };
   }
-
-  function packDocBody(sectionId, folderId, cleanBody) {
+  function packDocBody(sectionId, folderId, subfolderId, cleanBody) {
+    if (subfolderId) {
+      return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""};sub=${subfolderId} -->\n${cleanBody}`;
+    }
     return `<!-- ej:sec=${sectionId || ""};fld=${folderId || ""} -->\n${cleanBody}`;
   }
-
+  function parseImportedFile(filename, rawText, stripTimestamp = true) {
+    const text = String(rawText || "").replace(/^\uFEFF/, "").replace(/\r\n/g, "\n").replace(/\r/g, "\n").trim();
+    const parts = text.split(/\n{2,}/);
+    const firstBlock = parts[0] || "";
+    const firstLines = firstBlock.split("\n").map(l => l.trim()).filter(Boolean);
+    const isHeaderBlock = firstLines.some(l => /^(Видео|Ссылка|Тема|Тайминг)\s*:/i.test(l));
+    let title = String(filename || "Без названия").replace(/\.(txt|md)$/i, "").replace(/_/g, " ").trim();
+    let headerLines = [];
+    let mainBody = text;
+    if (isHeaderBlock) {
+      for (const line of firstLines) {
+        const temaMatch = line.match(/^Тема\s*:\s*(.+)$/i);
+        if (temaMatch) {
+          let extracted = temaMatch[1].trim();
+          if (stripTimestamp) {
+            extracted = extracted.replace(/^\d{1,2}:\d{2}(?::\d{2})?\s*[—–\-]\s*/, "").trim();
+          }
+          if (extracted) title = extracted;
+        } else {
+          headerLines.push(line);
+        }
+      }
+      mainBody = parts.slice(1).join("\n\n").trim();
+    }
+    const headerText = headerLines.join("\n");
+    const finalBody = headerText
+      ? (mainBody ? `${headerText}\n\n---\n\n${mainBody}` : headerText)
+      : (mainBody || "(пусто)");
+    return { filename, title: title || "Без названия", headerLines, body: finalBody };
+  }
+  function countDocsInFolderDeep(sectionId, folderId) {
+    return allDocs.filter(d => d.sectionId === sectionId && d.folderId === folderId).length;
+  }
+  function countDocsInSubfolder(sectionId, folderId, subfolderId) {
+    return allDocs.filter(d => d.sectionId === sectionId && d.folderId === folderId && d.subfolderId === subfolderId).length;
+  }
   function clearUndoToast() {
     if (undoTimer) {
       clearTimeout(undoTimer);
@@ -201,31 +231,26 @@ unlisted: true
     const toast = document.getElementById("ej-sec-undo-toast");
     if (toast) toast.style.display = "none";
   }
-
   function showUndoToast(label, prevSchemaSnapshot, onAfterUndo = null) {
     clearUndoToast();
     const toast = document.getElementById("ej-sec-undo-toast");
     const textEl = document.getElementById("ej-sec-undo-text");
     const btn = document.getElementById("ej-sec-undo-btn");
     if (!toast || !textEl || !btn) return;
-
     let secondsLeft = 10;
     textEl.textContent = label || "Изменения сохранены";
     btn.disabled = false;
     btn.textContent = `↶ Отменить действие (${secondsLeft})`;
     toast.style.display = "flex";
-
     undoTickInterval = setInterval(() => {
       secondsLeft--;
       if (secondsLeft > 0) {
         btn.textContent = `↶ Отменить действие (${secondsLeft})`;
       }
     }, 1000);
-
     undoTimer = setTimeout(() => {
       clearUndoToast();
     }, 10000);
-
     btn.onclick = async () => {
       btn.disabled = true;
       btn.textContent = "Отмена...";
@@ -240,7 +265,6 @@ unlisted: true
       }
     };
   }
-
   async function ghGraphQL(query, variables = {}) {
     const token = getToken();
     const res = await fetch("https://api.github.com/graphql", {
@@ -255,11 +279,9 @@ unlisted: true
     if (json.errors) throw new Error(json.errors[0].message);
     return json.data;
   }
-
   async function initAuth() {
     const bar = document.getElementById("ej-sec-auth-bar");
     if (!bar) return;
-
     const token = getToken();
     if (!token) {
       currentUser = null;
@@ -267,7 +289,6 @@ unlisted: true
       bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
       return;
     }
-
     try {
       const res = await fetch("https://api.github.com/user", {
         headers: { "Authorization": "Bearer " + token }
@@ -296,7 +317,6 @@ unlisted: true
       bar.innerHTML = '<a href="/api/auth" class="ej-auth-btn">ВОЙТИ ЧЕРЕЗ GITHUB</a>';
     }
   }
-
   function upsertUserRecord(login, avatar, lastSeen, isPresenceRecord = false) {
     if (isBotAccount(login)) return;
     const key = login.toLowerCase();
@@ -321,73 +341,35 @@ unlisted: true
     }
     usersDirectory.set(key, existing);
   }
-
   async function syncPresence(force = false) {
     if (!currentUser || !getToken() || !repoId || !targetCategoryId) return;
     const key = currentUser.login.toLowerCase();
     const existing = usersDirectory.get(key);
     const nowIso = new Date().toISOString();
-
     if (!force && existing && existing.hasPresence && existing.lastSeen) {
       const age = Date.now() - new Date(existing.lastSeen).getTime();
       if (age < 90 * 1000) return;
     }
-
     try {
       if (myPresenceId) {
-        await ghGraphQL(`
-          mutation($id: ID!, $title: String!, $body: String!) {
-            updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
-              discussion { id }
-            }
-          }
-        `, { id: myPresenceId, title: PRESENCE_TITLE, body: nowIso });
+        await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: myPresenceId, title: PRESENCE_TITLE, body: nowIso });
       } else {
-        const res = await ghGraphQL(`
-          mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
-            createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
-              discussion { id }
-            }
-          }
-        `, { repoId, catId: targetCategoryId, title: PRESENCE_TITLE, body: nowIso });
+        const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title: PRESENCE_TITLE, body: nowIso });
         myPresenceId = res.createDiscussion.discussion.id;
       }
       upsertUserRecord(currentUser.login, currentUser.avatar_url, nowIso, true);
     } catch (e) {}
   }
-
   async function loadAllData() {
     const status = document.getElementById("ej-sec-status");
     try {
       const token = getToken();
       let rawItems = [];
-
       if (token) {
         let hasNextPage = true;
         let cursor = null;
-
         while (hasNextPage) {
-          const data = await ghGraphQL(`
-            query($owner: String!, $repo: String!, $cursor: String) {
-              repository(owner: $owner, name: $repo) {
-                id
-                discussionCategories(first: 20) {
-                  nodes { id name }
-                }
-                discussions(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) {
-                  pageInfo { hasNextPage endCursor }
-                  nodes {
-                    id
-                    title
-                    body
-                    updatedAt
-                    author { login avatarUrl }
-                  }
-                }
-              }
-            }
-          `, { owner: OWNER, repo: REPO, cursor });
-
+          const data = await ghGraphQL(`query($owner: String!, $repo: String!, $cursor: String) { repository(owner: $owner, name: $repo) { id discussionCategories(first: 20) { nodes { id name } } discussions(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id title body updatedAt author { login avatarUrl } } } } }`, { owner: OWNER, repo: REPO, cursor });
           repoId = data.repository.id;
           const cats = data.repository.discussionCategories.nodes;
           for (const pref of PREFERRED_CATEGORIES) {
@@ -395,7 +377,6 @@ unlisted: true
             if (found) { targetCategoryId = found.id; break; }
           }
           if (!targetCategoryId && cats.length > 0) targetCategoryId = cats[0].id;
-
           const nodes = data.repository.discussions.nodes.map(d => ({
             id: d.id,
             title: d.title,
@@ -404,7 +385,6 @@ unlisted: true
             author: d.author ? d.author.login : "unknown",
             avatar: d.author ? d.author.avatarUrl : ""
           }));
-
           rawItems = rawItems.concat(nodes);
           hasNextPage = data.repository.discussions.pageInfo.hasNextPage;
           cursor = data.repository.discussions.pageInfo.endCursor;
@@ -429,15 +409,12 @@ unlisted: true
           else page++;
         }
       }
-
       schemaDiscussionId = null;
       myOwnSchemaId = null;
       allDocs = [];
       usersDirectory = new Map();
       myPresenceId = null;
-
       upsertUserRecord(OWNER, "", null, false);
-
       let seedAdmins = [];
       const ownerSchemaItem = rawItems.find(i => i.title === SCHEMA_TITLE && isOwnerLogin(i.author));
       if (ownerSchemaItem) {
@@ -448,11 +425,9 @@ unlisted: true
           }
         } catch (e) {}
       }
-
       const validSchemas = rawItems
         .filter(i => i.title === SCHEMA_TITLE && (isOwnerLogin(i.author) || seedAdmins.includes(i.author.toLowerCase())))
         .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
-
       if (validSchemas.length > 0) {
         const latestSchema = validSchemas[0];
         schemaDiscussionId = latestSchema.id;
@@ -467,15 +442,12 @@ unlisted: true
           }
         } catch (e) {}
       }
-
       if (currentUser) {
         const mySchema = rawItems.find(i => i.title === SCHEMA_TITLE && i.author.toLowerCase() === currentUser.login.toLowerCase());
         if (mySchema) myOwnSchemaId = mySchema.id;
       }
-
       (schema.admins || []).forEach(adm => upsertUserRecord(adm, "", null, false));
       Object.keys(schema.userNames || {}).forEach(uKey => upsertUserRecord(uKey, "", null, false));
-
       rawItems.forEach(item => {
         if (item.title === SCHEMA_TITLE) {
           upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
@@ -494,7 +466,6 @@ unlisted: true
           upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
           return;
         }
-
         upsertUserRecord(item.author, item.avatar, item.updatedAt, false);
         const parsedDoc = parseDocBody(item.body);
         if (parsedDoc) {
@@ -504,28 +475,25 @@ unlisted: true
             body: parsedDoc.cleanBody,
             sectionId: parsedDoc.sectionId,
             folderId: parsedDoc.folderId,
+            subfolderId: parsedDoc.subfolderId,
             updatedAt: item.updatedAt,
             author: item.author,
             avatar: item.avatar
           });
         }
       });
-
       isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
-
       if (currentUser) {
         upsertUserRecord(currentUser.login, currentUser.avatar_url, new Date().toISOString(), true);
         const pillName = document.querySelector("#ej-sec-auth-bar .ej-user-pill span");
         if (pillName) pillName.textContent = getUserDisplayName(currentUser.login);
         syncPresence(false);
       }
-
       renderView();
     } catch (err) {
       if (status) status.textContent = "Ошибка загрузки: " + err.message;
     }
   }
-
   async function saveSchema(newSchema) {
     const cleanAdmins = Array.from(new Set(
       (newSchema.admins || [])
@@ -537,54 +505,32 @@ unlisted: true
       const val = String(v || "").trim();
       if (k && val) cleanNames[k.toLowerCase()] = val;
     });
-
     const normalized = {
       admins: cleanAdmins,
       userNames: cleanNames,
       sections: newSchema.sections || []
     };
     const payload = JSON.stringify(normalized, null, 2);
-
     if (schemaDiscussionId) {
       try {
-        await ghGraphQL(`
-          mutation($id: ID!, $title: String!, $body: String!) {
-            updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
-              discussion { id }
-            }
-          }
-        `, { id: schemaDiscussionId, title: SCHEMA_TITLE, body: payload });
+        await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: schemaDiscussionId, title: SCHEMA_TITLE, body: payload });
         schema = normalized;
         isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
         return;
       } catch (e) {}
     }
-
     if (myOwnSchemaId) {
-      await ghGraphQL(`
-        mutation($id: ID!, $title: String!, $body: String!) {
-          updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
-            discussion { id }
-          }
-        }
-      `, { id: myOwnSchemaId, title: SCHEMA_TITLE, body: payload });
+      await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: myOwnSchemaId, title: SCHEMA_TITLE, body: payload });
       schemaDiscussionId = myOwnSchemaId;
     } else {
       if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
-      const res = await ghGraphQL(`
-        mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
-          createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
-            discussion { id }
-          }
-        }
-      `, { repoId, catId: targetCategoryId, title: SCHEMA_TITLE, body: payload });
+      const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title: SCHEMA_TITLE, body: payload });
       myOwnSchemaId = res.createDiscussion.discussion.id;
       schemaDiscussionId = myOwnSchemaId;
     }
     schema = normalized;
     isAdmin = currentUser ? isAdminLogin(currentUser.login) : false;
   }
-
   async function applySchemaMutation(mutateFn, undoLabel, onAfterUndo = null) {
     const prevSnapshot = JSON.parse(JSON.stringify(schema));
     const nextSchema = JSON.parse(JSON.stringify(schema));
@@ -593,7 +539,6 @@ unlisted: true
     renderView();
     showUndoToast(undoLabel, prevSnapshot, onAfterUndo);
   }
-
   function sortItems(list, mode) {
     const arr = [...list];
     arr.sort((a, b) => {
@@ -616,28 +561,23 @@ unlisted: true
     });
     return arr;
   }
-
   function renderPagination(totalItems) {
     const pagEl = document.getElementById("ej-sec-pagination");
     if (!pagEl) return;
-
     const totalPages = Math.ceil(totalItems / PAGE_SIZE);
     if (totalPages <= 1) {
       pagEl.style.display = "none";
       pagEl.innerHTML = "";
       return;
     }
-
     if (currentPage > totalPages) currentPage = totalPages;
     if (currentPage < 1) currentPage = 1;
-
     pagEl.style.display = "flex";
     pagEl.innerHTML = `
       <button id="ej-sec-prev" class="ej-action-btn" ${currentPage <= 1 ? "disabled" : ""}>← НАЗАД</button>
       <span class="ej-page-info">Страница ${currentPage} из ${totalPages}</span>
       <button id="ej-sec-next" class="ej-action-btn" ${currentPage >= totalPages ? "disabled" : ""}>ВПЕРЁД →</button>
     `;
-
     const prev = document.getElementById("ej-sec-prev");
     const next = document.getElementById("ej-sec-next");
     if (prev && currentPage > 1) {
@@ -647,13 +587,11 @@ unlisted: true
       next.onclick = () => { currentPage++; renderView(); window.scrollTo({ top: 0, behavior: "smooth" }); };
     }
   }
-
   function canWriteToSection(sec) {
     if (!currentUser || !sec) return false;
     if (isAdmin) return true;
     return Boolean(sec.publicWrite);
   }
-
   function renderView() {
     const grid = document.getElementById("ej-sec-grid");
     const status = document.getElementById("ej-sec-status");
@@ -663,27 +601,26 @@ unlisted: true
     const backParentBtn = document.getElementById("ej-sec-back-parent");
     const usersBtn = document.getElementById("ej-sec-users-btn");
     const manageBtn = document.getElementById("ej-sec-manage-btn");
+    const importBtn = document.getElementById("ej-sec-import-btn");
     const newFolderBtn = document.getElementById("ej-sec-new-folder");
     const newDocBtn = document.getElementById("ej-sec-new-doc");
     const sortBox = document.getElementById("ej-sec-sort-box");
     const sortSelect = document.getElementById("ej-sec-sort");
     const pagEl = document.getElementById("ej-sec-pagination");
-
     if (!grid) return;
-
     const currentSection = activeSectionId
       ? schema.sections.find(s => s.id === activeSectionId && s.type !== "group")
       : null;
-
     if (activeSectionId && !currentSection) {
       activeSectionId = null;
       activeFolderId = null;
+      activeSubfolderId = null;
     }
-
     if (!currentSection) {
       if (backRootBtn) backRootBtn.style.display = "none";
       if (backParentBtn) backParentBtn.style.display = "none";
       if (sortBox) sortBox.style.display = "none";
+      if (importBtn) importBtn.style.display = "none";
       if (newFolderBtn) newFolderBtn.style.display = "none";
       if (newDocBtn) newDocBtn.style.display = "none";
       if (pagEl) pagEl.style.display = "none";
@@ -694,18 +631,12 @@ unlisted: true
       }
       if (titleEl) titleEl.textContent = "Разделы";
       if (subEl) subEl.textContent = "АРХИВ И ПРОСТРАНСТВА ПУТИ";
-
       if (status) {
         status.textContent = schema.sections.length === 0 ? "Разделы пока не созданы." : "";
       }
-
       grid.innerHTML = schema.sections.map(item => {
         if (item.type === "group") {
-          return `
-            <div class="ej-sec-group-header ej-card-wide">
-              <span>${escapeHtml(item.title)}</span>
-            </div>
-          `;
+          return `<div class="ej-sec-group-header ej-card-wide"><span>${escapeHtml(item.title)}</span></div>`;
         }
         const wideClass = Number(item.span) === 2 ? " ej-card-wide" : "";
         return `
@@ -718,73 +649,101 @@ unlisted: true
           </div>
         `;
       }).join("");
-
       grid.querySelectorAll(".ej-const-card").forEach(card => {
         card.onclick = () => {
           const link = card.getAttribute("data-link");
-          if (link) {
-            window.location.href = link;
-            return;
-          }
+          if (link) { window.location.href = link; return; }
           clearUndoToast();
           activeSectionId = card.getAttribute("data-sec-id");
           activeFolderId = null;
+          activeSubfolderId = null;
           currentPage = 1;
           renderView();
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
       });
-
     } else {
       const folders = currentSection.folders || [];
       const currentFolder = activeFolderId ? folders.find(f => f.id === activeFolderId) : null;
-      if (activeFolderId && !currentFolder) activeFolderId = null;
-
+      if (activeFolderId && !currentFolder) {
+        activeFolderId = null;
+        activeSubfolderId = null;
+      }
+      const subfolders = (currentFolder && Array.isArray(currentFolder.subfolders)) ? currentFolder.subfolders : [];
+      const currentSubfolder = activeSubfolderId ? subfolders.find(sf => sf.id === activeSubfolderId) : null;
+      if (activeSubfolderId && !currentSubfolder) activeSubfolderId = null;
       const writable = canWriteToSection(currentSection);
-
       if (backRootBtn) backRootBtn.style.display = "inline-flex";
-      if (backParentBtn) backParentBtn.style.display = currentFolder ? "inline-flex" : "none";
+      if (backParentBtn) {
+        if (currentSubfolder) {
+          backParentBtn.style.display = "inline-flex";
+          backParentBtn.textContent = "← НАЗАД В ПАПКУ";
+        } else if (currentFolder) {
+          backParentBtn.style.display = "inline-flex";
+          backParentBtn.textContent = "← НАЗАД В РАЗДЕЛ";
+        } else {
+          backParentBtn.style.display = "none";
+        }
+      }
       if (usersBtn) usersBtn.style.display = "none";
       if (manageBtn) {
-        manageBtn.textContent = currentFolder ? "⚙ УПРАВЛЕНИЕ ПАПКОЙ" : "⚙ УПРАВЛЕНИЕ РАЗДЕЛОМ";
+        if (currentSubfolder) manageBtn.textContent = "⚙ УПРАВЛЕНИЕ ПОДПАПКОЙ";
+        else if (currentFolder) manageBtn.textContent = "⚙ УПРАВЛЕНИЕ ПАПКОЙ";
+        else manageBtn.textContent = "⚙ УПРАВЛЕНИЕ РАЗДЕЛОМ";
         manageBtn.style.display = isAdmin ? "inline-flex" : "none";
       }
       if (sortBox) sortBox.style.display = "flex";
-      if (newFolderBtn) newFolderBtn.style.display = (isAdmin && !currentFolder) ? "inline-flex" : "none";
+      if (importBtn) importBtn.style.display = writable ? "inline-flex" : "none";
+      if (newFolderBtn) {
+        if (isAdmin && !currentSubfolder) {
+          newFolderBtn.style.display = "inline-flex";
+          newFolderBtn.textContent = currentFolder ? "+ СОЗДАТЬ ПОДПАПКУ" : "+ СОЗДАТЬ ПАПКУ";
+        } else {
+          newFolderBtn.style.display = "none";
+        }
+      }
       if (newDocBtn) newDocBtn.style.display = writable ? "inline-flex" : "none";
-
-      if (titleEl) titleEl.textContent = currentFolder ? currentFolder.title : currentSection.title;
+      if (titleEl) {
+        titleEl.textContent = currentSubfolder ? currentSubfolder.title : (currentFolder ? currentFolder.title : currentSection.title);
+      }
       if (subEl) {
         const accessLabel = currentSection.publicWrite ? "ПУБЛИЧНЫЙ РАЗДЕЛ" : "ТОЛЬКО ЧТЕНИЕ";
-        subEl.textContent = currentFolder
-          ? `${currentSection.title.toUpperCase()} • ПАПКА${currentFolder.desc ? " • " + currentFolder.desc.toUpperCase() : ""}`
-          : `${accessLabel}${currentSection.desc ? " • " + currentSection.desc.toUpperCase() : ""}`;
+        if (currentSubfolder) {
+          subEl.textContent = `${currentSection.title.toUpperCase()} • ${currentFolder.title.toUpperCase()} • ПОДПАПКА${currentSubfolder.desc ? " • " + currentSubfolder.desc.toUpperCase() : ""}`;
+        } else if (currentFolder) {
+          subEl.textContent = `${currentSection.title.toUpperCase()} • ПАПКА${currentFolder.desc ? " • " + currentFolder.desc.toUpperCase() : ""}`;
+        } else {
+          subEl.textContent = `${accessLabel}${currentSection.desc ? " • " + currentSection.desc.toUpperCase() : ""}`;
+        }
       }
-
       const sortMode = sortSelect ? sortSelect.value : "date-desc";
-      const sectionDocs = allDocs.filter(d =>
-        d.sectionId === currentSection.id &&
-        (currentFolder ? d.folderId === currentFolder.id : !d.folderId)
-      );
+      const sectionDocs = allDocs.filter(d => {
+        if (d.sectionId !== currentSection.id) return false;
+        if (currentSubfolder) return d.folderId === currentFolder.id && d.subfolderId === currentSubfolder.id;
+        if (currentFolder) return d.folderId === currentFolder.id && !d.subfolderId;
+        return !d.folderId;
+      });
       const sortedDocs = sortItems(sectionDocs, sortMode);
-
-      const rawFolders = currentFolder ? [] : folders;
-      const visibleFolders = sortItems(rawFolders, sortMode);
+      const rawChildFolders = currentSubfolder ? [] : (currentFolder ? subfolders : folders);
+      const visibleFolders = sortItems(rawChildFolders, sortMode);
       const totalItems = visibleFolders.length + sortedDocs.length;
-
       if (status) {
         status.textContent = totalItems === 0 ? "Здесь пока пусто." : "";
       }
-
       renderPagination(sortedDocs.length);
       const start = (currentPage - 1) * PAGE_SIZE;
       const pageDocs = sortedDocs.slice(start, start + PAGE_SIZE);
-
       const foldersHtml = visibleFolders.map(fld => {
-        const cnt = allDocs.filter(d => d.sectionId === currentSection.id && d.folderId === fld.id).length;
-        const metaText = fld.link ? "Переход в раздел" : `Записей: ${cnt}`;
+        const isSub = Boolean(currentFolder);
+        const cnt = isSub
+          ? countDocsInSubfolder(currentSection.id, currentFolder.id, fld.id)
+          : countDocsInFolderDeep(currentSection.id, fld.id);
+        const subCount = (!isSub && Array.isArray(fld.subfolders)) ? fld.subfolders.length : 0;
+        const metaText = fld.link
+          ? "Переход в раздел"
+          : (subCount > 0 ? `Подпапок: ${subCount} • Записей: ${cnt}` : `Записей: ${cnt}`);
         return `
-          <div class="ej-card ej-const-card ej-folder-card" data-folder-id="${escapeHtml(fld.id)}" data-folder-link="${escapeHtml(fld.link || "")}">
+          <div class="ej-card ej-const-card ej-folder-card" data-folder-id="${escapeHtml(fld.id)}" data-is-sub="${isSub ? "1" : "0"}" data-folder-link="${escapeHtml(fld.link || "")}">
             <div class="ej-card-num">❖</div>
             <div class="ej-card-body">
               <div class="ej-card-title">${escapeHtml(fld.title)}</div>
@@ -797,9 +756,8 @@ unlisted: true
           </div>
         `;
       }).join("");
-
       const docsHtml = pageDocs.map(d => {
-        const snippet = d.body.replace(/[#>*`_\[\]]/g, "").slice(0, 150) + (d.body.length > 150 ? "..." : "");
+        const snippet = d.body.replace(/[#>*`_\[\]]/g, "").replace(/\s*---\s*/g, " • ").slice(0, 180) + (d.body.length > 180 ? "..." : "");
         const dateStr = new Date(d.updatedAt).toLocaleDateString("ru-RU");
         return `
           <div class="ej-card ej-const-card ej-doc-card" data-doc-id="${escapeHtml(d.id)}">
@@ -816,24 +774,24 @@ unlisted: true
           </div>
         `;
       }).join("");
-
       grid.innerHTML = foldersHtml + docsHtml;
-
       grid.querySelectorAll(".ej-folder-card").forEach(card => {
         card.onclick = () => {
           const fldLink = card.getAttribute("data-folder-link");
-          if (fldLink) {
-            window.location.href = fldLink;
-            return;
-          }
+          if (fldLink) { window.location.href = fldLink; return; }
           clearUndoToast();
-          activeFolderId = card.getAttribute("data-folder-id");
+          const fid = card.getAttribute("data-folder-id");
+          if (card.getAttribute("data-is-sub") === "1") {
+            activeSubfolderId = fid;
+          } else {
+            activeFolderId = fid;
+            activeSubfolderId = null;
+          }
           currentPage = 1;
           renderView();
           window.scrollTo({ top: 0, behavior: "smooth" });
         };
       });
-
       grid.querySelectorAll(".ej-doc-card").forEach(card => {
         card.onclick = () => {
           const doc = allDocs.find(x => x.id === card.getAttribute("data-doc-id"));
@@ -842,24 +800,20 @@ unlisted: true
       });
     }
   }
-
   function openModal(html) {
     const modal = document.getElementById("ej-sec-modal");
     const content = document.getElementById("ej-sec-modal-content");
     content.innerHTML = html;
     modal.style.display = "flex";
   }
-
   function closeModal() {
+    importAbortFlag = true;
     clearUndoToast();
     const modal = document.getElementById("ej-sec-modal");
     if (modal) modal.style.display = "none";
   }
-
-  // === МОДАЛЬНОЕ ОКНО: УЧАСТНИКИ, ОНЛАЙН, ПЕРЕИМЕНОВАНИЕ И РОЛИ ===
   function openUsersModal() {
     if (!currentUser) return;
-
     function renderUsersList(statusMsg = "") {
       const users = Array.from(usersDirectory.values())
         .filter(u => !isBotAccount(u.login))
@@ -871,36 +825,27 @@ unlisted: true
           const tb = b.lastSeen ? new Date(b.lastSeen).getTime() : 0;
           return tb - ta;
         });
-
       const rowsHtml = users.map(u => {
         const seen = formatLastSeen(u.lastSeen);
         const ownerFlag = isOwnerLogin(u.login);
         const adminFlag = isAdminLogin(u.login);
         const dispName = getUserDisplayName(u.login);
         const hasAlias = dispName !== u.login;
-
         const roleBadge = ownerFlag
           ? `<span class="ej-role-badge ej-role-owner">Владелец</span>`
           : (adminFlag
               ? `<span class="ej-role-badge ej-role-admin">Администратор</span>`
               : `<span class="ej-role-badge">Участник</span>`);
-
         const renameBtn = isAdmin
           ? `<button class="ej-action-btn" data-rename-user="${escapeHtml(u.login)}" title="Задать имя">✎ Имя</button>`
           : "";
-
         const adminControl = (isAdmin && !ownerFlag)
-          ? `<button class="ej-action-btn ${adminFlag ? "ej-danger" : ""}" data-toggle-admin="${escapeHtml(u.login)}">
-              ${adminFlag ? "Снять админа" : "Сделать админом"}
-            </button>`
+          ? `<button class="ej-action-btn ${adminFlag ? "ej-danger" : ""}" data-toggle-admin="${escapeHtml(u.login)}">${adminFlag ? "Снять админа" : "Сделать админом"}</button>`
           : "";
-
         return `
           <div class="ej-user-row">
             <div class="ej-user-row-left">
-              ${u.avatar
-                ? `<img class="ej-user-row-ava" src="${escapeHtml(u.avatar)}" alt="" />`
-                : `<div class="ej-user-row-ava ej-ava-placeholder">✦</div>`}
+              ${u.avatar ? `<img class="ej-user-row-ava" src="${escapeHtml(u.avatar)}" alt="" />` : `<div class="ej-user-row-ava ej-ava-placeholder">✦</div>`}
               <div>
                 <div class="ej-user-row-name">
                   <span>${escapeHtml(dispName)}</span>
@@ -920,21 +865,14 @@ unlisted: true
           </div>
         `;
       }).join("");
-
       openModal(`
         <div class="ej-editor">
           <h2 class="ej-reader-title">Авторизованные участники (${users.length})</h2>
-          ${isAdmin ? `
-            <div style="display:flex;gap:0.6rem;margin-bottom:1.1rem;">
-              <input type="text" id="ej-add-admin-input" class="ej-ed-input" style="margin-bottom:0;" placeholder="GitHub-логин для выдачи прав администратора..." />
-              <button id="ej-add-admin-btn" class="ej-cta ej-cta-sm">НАЗНАЧИТЬ</button>
-            </div>
-          ` : ""}
+          ${isAdmin ? `<div style="display:flex;gap:0.6rem;margin-bottom:1.1rem;"><input type="text" id="ej-add-admin-input" class="ej-ed-input" style="margin-bottom:0;" placeholder="GitHub-логин для выдачи прав администратора..." /><button id="ej-add-admin-btn" class="ej-cta ej-cta-sm">НАЗНАЧИТЬ</button></div>` : ""}
           <div id="ej-users-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div class="ej-users-list">${rowsHtml}</div>
         </div>
       `);
-
       if (isAdmin) {
         const addBtn = document.getElementById("ej-add-admin-btn");
         if (addBtn) {
@@ -942,105 +880,65 @@ unlisted: true
             const inp = document.getElementById("ej-add-admin-input");
             const login = inp.value.trim().replace(/^@/, "");
             if (!login) return;
-            if (isOwnerLogin(login)) {
-              renderUsersList("Владелец уже обладает всеми правами.");
-              return;
-            }
-            if (isAdminLogin(login)) {
-              renderUsersList("Этот пользователь уже администратор.");
-              return;
-            }
+            if (isOwnerLogin(login)) { renderUsersList("Владелец уже обладает всеми правами."); return; }
+            if (isAdminLogin(login)) { renderUsersList("Этот пользователь уже администратор."); return; }
             renderUsersList("Назначение прав...");
             try {
-              await applySchemaMutation(
-                s => { s.admins = [...(s.admins || []), login]; },
-                `Назначен администратор: ${login}`,
-                () => renderUsersList("Назначение отменено.")
-              );
+              await applySchemaMutation(s => { s.admins = [...(s.admins || []), login]; }, `Назначен администратор: ${login}`, () => renderUsersList("Назначение отменено."));
               upsertUserRecord(login, "", null, false);
               renderUsersList(`Пользователь ${login} назначен администратором.`);
-            } catch (e) {
-              renderUsersList("Ошибка: " + e.message);
-            }
+            } catch (e) { renderUsersList("Ошибка: " + e.message); }
           };
         }
-
         document.querySelectorAll("[data-rename-user]").forEach(btn => {
           btn.onclick = async () => {
             const targetLogin = btn.getAttribute("data-rename-user");
             const currentCustom = getUserDisplayName(targetLogin);
-            const newName = prompt(
-              `Новое имя для ${targetLogin} (оставь пустым, чтобы вернуть логин):`,
-              currentCustom !== targetLogin ? currentCustom : ""
-            );
+            const newName = prompt(`Новое имя для ${targetLogin} (оставь пустым, чтобы вернуть логин):`, currentCustom !== targetLogin ? currentCustom : "");
             if (newName === null) return;
             renderUsersList("Сохранение имени...");
             try {
-              await applySchemaMutation(
-                s => {
-                  if (!s.userNames) s.userNames = {};
-                  if (newName.trim()) s.userNames[targetLogin.toLowerCase()] = newName.trim();
-                  else delete s.userNames[targetLogin.toLowerCase()];
-                },
-                `Имя для ${targetLogin} обновлено`,
-                () => renderUsersList("Изменение имени отменено.")
-              );
+              await applySchemaMutation(s => {
+                if (!s.userNames) s.userNames = {};
+                if (newName.trim()) s.userNames[targetLogin.toLowerCase()] = newName.trim();
+                else delete s.userNames[targetLogin.toLowerCase()];
+              }, `Имя для ${targetLogin} обновлено`, () => renderUsersList("Изменение имени отменено."));
               if (currentUser && currentUser.login.toLowerCase() === targetLogin.toLowerCase()) {
                 const pillName = document.querySelector("#ej-sec-auth-bar .ej-user-pill span");
                 if (pillName) pillName.textContent = getUserDisplayName(targetLogin);
               }
               renderUsersList(`Имя для ${targetLogin} обновлено.`);
-            } catch (e) {
-              renderUsersList("Ошибка: " + e.message);
-            }
+            } catch (e) { renderUsersList("Ошибка: " + e.message); }
           };
         });
-
         document.querySelectorAll("[data-toggle-admin]").forEach(btn => {
           btn.onclick = async () => {
             const targetLogin = btn.getAttribute("data-toggle-admin");
             const currentlyAdmin = isAdminLogin(targetLogin);
             renderUsersList("Обновление прав...");
             try {
-              await applySchemaMutation(
-                s => {
-                  const list = s.admins || [];
-                  if (currentlyAdmin) {
-                    s.admins = list.filter(a => String(a).toLowerCase() !== targetLogin.toLowerCase());
-                  } else {
-                    s.admins = [...list, targetLogin];
-                  }
-                },
-                currentlyAdmin ? `Права сняты: ${targetLogin}` : `Назначен админ: ${targetLogin}`,
-                () => renderUsersList("Изменение прав отменено.")
-              );
-              renderUsersList(currentlyAdmin
-                ? `Права администратора сняты с ${targetLogin}.`
-                : `${targetLogin} назначен администратором.`);
-            } catch (e) {
-              renderUsersList("Ошибка: " + e.message);
-            }
+              await applySchemaMutation(s => {
+                const list = s.admins || [];
+                if (currentlyAdmin) s.admins = list.filter(a => String(a).toLowerCase() !== targetLogin.toLowerCase());
+                else s.admins = [...list, targetLogin];
+              }, currentlyAdmin ? `Права сняты: ${targetLogin}` : `Назначен админ: ${targetLogin}`, () => renderUsersList("Изменение прав отменено."));
+              renderUsersList(currentlyAdmin ? `Права администратора сняты с ${targetLogin}.` : `${targetLogin} назначен администратором.`);
+            } catch (e) { renderUsersList("Ошибка: " + e.message); }
           };
         });
       }
     }
-
     renderUsersList();
   }
-
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ГЛАВНЫМИ РАЗДЕЛАМИ (МГНОВЕННОЕ СОХРАНЕНИЕ) ===
   function openManageSectionsModal() {
     if (!isAdmin) return;
-
     function renderList(statusMsg = "") {
       const sectionsList = schema.sections || [];
       const listHtml = sectionsList.map((item, idx) => {
         if (item.type === "group") {
           return `
             <div class="ej-mgr-item ej-mgr-group">
-              <div class="ej-mgr-info">
-                <strong>Заголовок группы: ${escapeHtml(item.title)}</strong>
-              </div>
+              <div class="ej-mgr-info"><strong>Заголовок группы: ${escapeHtml(item.title)}</strong></div>
               <div class="ej-mgr-btns">
                 <button class="ej-action-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
                 <button class="ej-action-btn" data-act="down" data-idx="${idx}" ${idx === sectionsList.length - 1 ? "disabled" : ""}>↓</button>
@@ -1052,19 +950,12 @@ unlisted: true
         }
         const docCount = allDocs.filter(d => d.sectionId === item.id).length;
         const folderCount = (item.folders || []).length;
-        const statsText = item.link
-          ? `Ссылка: ${escapeHtml(item.link)}`
-          : `Папок: ${folderCount} • Записей: ${docCount}`;
-
+        const statsText = item.link ? `Ссылка: ${escapeHtml(item.link)}` : `Папок: ${folderCount} • Записей: ${docCount}`;
         return `
           <div class="ej-mgr-item">
             <div class="ej-mgr-info">
               <div><strong>${escapeHtml(item.title)}</strong></div>
-              <div style="font-size:0.78rem;color:#9b9890;">
-                ${Number(item.span) === 2 ? "На всю ширину" : "1 колонка"} •
-                ${item.publicWrite ? "Публичное редактирование" : "Только чтение"} •
-                ${statsText}
-              </div>
+              <div style="font-size:0.78rem;color:#9b9890;">${Number(item.span) === 2 ? "На всю ширину" : "1 колонка"} • ${item.publicWrite ? "Публичное редактирование" : "Только чтение"} • ${statsText}</div>
             </div>
             <div class="ej-mgr-btns">
               <button class="ej-action-btn" data-act="up" data-idx="${idx}" ${idx === 0 ? "disabled" : ""}>↑</button>
@@ -1075,7 +966,6 @@ unlisted: true
           </div>
         `;
       }).join("");
-
       openModal(`
         <div class="ej-editor">
           <h2 class="ej-reader-title">Управление разделами и сеткой</h2>
@@ -1087,142 +977,84 @@ unlisted: true
           <div class="ej-mgr-list">${listHtml || "<p style='color:#9b9890;'>Список пуст.</p>"}</div>
         </div>
       `);
-
       document.getElementById("ej-mgr-add-sec").onclick = () => {
         openSectionForm(null, async (newItem) => {
           renderList("Сохранение раздела...");
           try {
-            await applySchemaMutation(
-              s => { s.sections.push(newItem); },
-              `Добавлен раздел «${newItem.title}»`,
-              () => renderList("Добавление отменено.")
-            );
+            await applySchemaMutation(s => { s.sections.push(newItem); }, `Добавлен раздел «${newItem.title}»`, () => renderList("Добавление отменено."));
             renderList();
-          } catch (e) {
-            renderList("Ошибка: " + e.message);
-          }
+          } catch (e) { renderList("Ошибка: " + e.message); }
         }, () => renderList());
       };
-
       document.getElementById("ej-mgr-add-grp").onclick = async () => {
         const grpTitle = prompt("Название группы разделов:");
         if (!grpTitle || !grpTitle.trim()) return;
         renderList("Сохранение группы...");
         try {
-          await applySchemaMutation(
-            s => { s.sections.push({ id: genId("grp"), type: "group", title: grpTitle.trim() }); },
-            `Добавлена группа «${grpTitle.trim()}»`,
-            () => renderList("Добавление отменено.")
-          );
+          await applySchemaMutation(s => { s.sections.push({ id: genId("grp"), type: "group", title: grpTitle.trim() }); }, `Добавлена группа «${grpTitle.trim()}»`, () => renderList("Добавление отменено."));
           renderList();
-        } catch (e) {
-          renderList("Ошибка: " + e.message);
-        }
+        } catch (e) { renderList("Ошибка: " + e.message); }
       };
-
       document.querySelectorAll(".ej-mgr-btns button").forEach(btn => {
         btn.onclick = async () => {
           const idx = Number(btn.getAttribute("data-idx"));
           const act = btn.getAttribute("data-act");
           const target = (schema.sections || [])[idx];
           if (!target) return;
-
           if (act === "up" && idx > 0) {
             renderList("Перемещение...");
             try {
-              await applySchemaMutation(
-                s => { [s.sections[idx - 1], s.sections[idx]] = [s.sections[idx], s.sections[idx - 1]]; },
-                "Порядок разделов изменён",
-                () => renderList("Перемещение отменено.")
-              );
+              await applySchemaMutation(s => { [s.sections[idx - 1], s.sections[idx]] = [s.sections[idx], s.sections[idx - 1]]; }, "Порядок разделов изменён", () => renderList("Перемещение отменено."));
               renderList();
-            } catch (e) {
-              renderList("Ошибка: " + e.message);
-            }
+            } catch (e) { renderList("Ошибка: " + e.message); }
           } else if (act === "down" && idx < (schema.sections || []).length - 1) {
             renderList("Перемещение...");
             try {
-              await applySchemaMutation(
-                s => { [s.sections[idx + 1], s.sections[idx]] = [s.sections[idx], s.sections[idx + 1]]; },
-                "Порядок разделов изменён",
-                () => renderList("Перемещение отменено.")
-              );
+              await applySchemaMutation(s => { [s.sections[idx + 1], s.sections[idx]] = [s.sections[idx], s.sections[idx + 1]]; }, "Порядок разделов изменён", () => renderList("Перемещение отменено."));
               renderList();
-            } catch (e) {
-              renderList("Ошибка: " + e.message);
-            }
+            } catch (e) { renderList("Ошибка: " + e.message); }
           } else if (act === "del") {
             renderList("Удаление...");
             try {
-              await applySchemaMutation(
-                s => { s.sections.splice(idx, 1); },
-                `Удалён элемент «${target.title}»`,
-                () => renderList("Удаление отменено.")
-              );
+              await applySchemaMutation(s => { s.sections.splice(idx, 1); }, `Удалён элемент «${target.title}»`, () => renderList("Удаление отменено."));
               renderList();
-            } catch (e) {
-              renderList("Ошибка: " + e.message);
-            }
+            } catch (e) { renderList("Ошибка: " + e.message); }
           } else if (act === "edit") {
             if (target.type === "group") {
               const nextTitle = prompt("Новое название группы:", target.title);
               if (!nextTitle || !nextTitle.trim()) return;
               renderList("Сохранение...");
               try {
-                await applySchemaMutation(
-                  s => { s.sections[idx].title = nextTitle.trim(); },
-                  `Группа переименована в «${nextTitle.trim()}»`,
-                  () => renderList("Переименование отменено.")
-                );
+                await applySchemaMutation(s => { s.sections[idx].title = nextTitle.trim(); }, `Группа переименована в «${nextTitle.trim()}»`, () => renderList("Переименование отменено."));
                 renderList();
-              } catch (e) {
-                renderList("Ошибка: " + e.message);
-              }
+              } catch (e) { renderList("Ошибка: " + e.message); }
             } else {
               openSectionForm(target, async (updated) => {
                 renderList("Сохранение...");
                 try {
-                  await applySchemaMutation(
-                    s => { s.sections[idx] = updated; },
-                    `Раздел «${updated.title}» обновлён`,
-                    () => renderList("Изменения отменены.")
-                  );
+                  await applySchemaMutation(s => { s.sections[idx] = updated; }, `Раздел «${updated.title}» обновлён`, () => renderList("Изменения отменены."));
                   renderList();
-                } catch (e) {
-                  renderList("Ошибка: " + e.message);
-                }
+                } catch (e) { renderList("Ошибка: " + e.message); }
               }, () => renderList());
             }
           }
         };
       });
     }
-
     renderList();
   }
-
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ РАЗДЕЛОМ (МГНОВЕННОЕ СОХРАНЕНИЕ) ===
   function openManageSectionModal(sectionId) {
     if (!isAdmin || !sectionId) return;
-
     function renderSectionManager(statusMsg = "") {
       const section = (schema.sections || []).find(s => s.id === sectionId);
-      if (!section) {
-        closeModal();
-        return;
-      }
+      if (!section) { closeModal(); return; }
       const folders = section.folders || [];
-      const rootDocs = sortItems(
-        allDocs.filter(d => d.sectionId === section.id && !d.folderId),
-        "date-desc"
-      );
+      const rootDocs = sortItems(allDocs.filter(d => d.sectionId === section.id && !d.folderId), "date-desc");
       const totalSectionDocs = allDocs.filter(d => d.sectionId === section.id).length;
-
       const foldersHtml = folders.map((fld, idx) => {
-        const cnt = allDocs.filter(d => d.sectionId === section.id && d.folderId === fld.id).length;
-        const subText = fld.link
-          ? `Ссылка: ${escapeHtml(fld.link)}`
-          : `Записей: ${cnt}${fld.desc ? " • " + escapeHtml(fld.desc) : ""}`;
+        const cnt = countDocsInFolderDeep(section.id, fld.id);
+        const subCnt = Array.isArray(fld.subfolders) ? fld.subfolders.length : 0;
+        const subText = fld.link ? `Ссылка: ${escapeHtml(fld.link)}` : `Подпапок: ${subCnt} • Записей: ${cnt}${fld.desc ? " • " + escapeHtml(fld.desc) : ""}`;
         return `
           <div class="ej-mgr-item">
             <div class="ej-mgr-info">
@@ -1236,7 +1068,6 @@ unlisted: true
           </div>
         `;
       }).join("");
-
       const docsHtml = rootDocs.map(doc => {
         const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
         return `
@@ -1246,23 +1077,20 @@ unlisted: true
               <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
             </div>
             <div class="ej-mgr-btns">
-              <button class="ej-action-btn" data-dact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать запись">✎</button>
+              <button class="ej-action-btn" data-dact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать / перенести">✎</button>
               <button class="ej-action-btn ej-danger" data-dact="del" data-doc-id="${escapeHtml(doc.id)}" title="Удалить запись">✕</button>
             </div>
           </div>
         `;
       }).join("");
-
       openModal(`
         <div class="ej-editor">
           <h2 class="ej-reader-title">Управление разделом: ${escapeHtml(section.title)}</h2>
-          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
-            Папок: ${folders.length} • Всего записей в разделе: ${totalSectionDocs} •
-            ${section.publicWrite ? "Публичное редактирование" : "Только чтение"}
-          </div>
+          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">Папок: ${folders.length} • Всего записей в разделе: ${totalSectionDocs} • ${section.publicWrite ? "Публичное редактирование" : "Только чтение"}</div>
           <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
             <button id="ej-fmgr-add" class="ej-action-btn">+ Добавить папку</button>
             <button id="ej-fmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
+            <button id="ej-fmgr-import" class="ej-action-btn">⇧ Импорт файлов</button>
             <button id="ej-fmgr-settings" class="ej-action-btn">✎ Настроить раздел</button>
           </div>
           <div id="ej-fmgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
@@ -1272,115 +1100,73 @@ unlisted: true
           <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Записей в корне раздела нет.</p>"}</div>
         </div>
       `);
-
       document.getElementById("ej-fmgr-add").onclick = () => {
-        openFolderForm(null, async (newFld) => {
+        openFolderForm(null, false, async (newFld) => {
           renderSectionManager("Создание папки...");
           try {
-            await applySchemaMutation(
-              s => {
-                const sec = s.sections.find(x => x.id === sectionId);
-                if (sec) {
-                  if (!sec.folders) sec.folders = [];
-                  sec.folders.push(newFld);
-                }
-              },
-              `Создана папка «${newFld.title}»`,
-              () => renderSectionManager("Создание папки отменено.")
-            );
+            await applySchemaMutation(s => {
+              const sec = s.sections.find(x => x.id === sectionId);
+              if (sec) {
+                if (!sec.folders) sec.folders = [];
+                sec.folders.push({ ...newFld, subfolders: [] });
+              }
+            }, `Создана папка «${newFld.title}»`, () => renderSectionManager("Создание папки отменено."));
             renderSectionManager();
-          } catch (e) {
-            renderSectionManager("Ошибка: " + e.message);
-          }
+          } catch (e) { renderSectionManager("Ошибка: " + e.message); }
         }, () => renderSectionManager());
       };
-
-      document.getElementById("ej-fmgr-add-doc").onclick = () => {
-        openDocEditor(null, () => renderSectionManager());
-      };
-
+      document.getElementById("ej-fmgr-add-doc").onclick = () => openDocEditor(null, () => renderSectionManager());
+      document.getElementById("ej-fmgr-import").onclick = () => openBulkImportModal(sectionId, "", "");
       document.getElementById("ej-fmgr-settings").onclick = () => {
         openSectionForm(section, async (updated) => {
           renderSectionManager("Сохранение настроек...");
           try {
-            await applySchemaMutation(
-              s => {
-                const idx = s.sections.findIndex(x => x.id === sectionId);
-                if (idx !== -1) s.sections[idx] = updated;
-              },
-              `Настройки раздела «${updated.title}» обновлены`,
-              () => renderSectionManager("Изменения отменены.")
-            );
+            await applySchemaMutation(s => {
+              const idx = s.sections.findIndex(x => x.id === sectionId);
+              if (idx !== -1) s.sections[idx] = updated;
+            }, `Настройки раздела «${updated.title}» обновлены`, () => renderSectionManager("Изменения отменены."));
             renderSectionManager();
-          } catch (e) {
-            renderSectionManager("Ошибка: " + e.message);
-          }
+          } catch (e) { renderSectionManager("Ошибка: " + e.message); }
         }, () => renderSectionManager());
       };
-
       document.querySelectorAll("[data-fact]").forEach(btn => {
         btn.onclick = async () => {
           const idx = Number(btn.getAttribute("data-idx"));
           const act = btn.getAttribute("data-fact");
           const targetFld = folders[idx];
           if (!targetFld) return;
-
           if (act === "del") {
             renderSectionManager("Удаление папки...");
             try {
-              await applySchemaMutation(
-                s => {
+              await applySchemaMutation(s => {
+                const sec = s.sections.find(x => x.id === sectionId);
+                if (sec && sec.folders) sec.folders.splice(idx, 1);
+              }, `Удалена папка «${targetFld.title}»`, () => renderSectionManager("Удаление папки отменено."));
+              renderSectionManager();
+            } catch (e) { renderSectionManager("Ошибка: " + e.message); }
+          } else if (act === "edit") {
+            openFolderForm(targetFld, false, async (updatedFld) => {
+              renderSectionManager("Сохранение папки...");
+              try {
+                await applySchemaMutation(s => {
+                  const sec = s.sections.find(x => x.id === sectionId);
+                  if (sec && sec.folders) sec.folders[idx] = { ...updatedFld, subfolders: targetFld.subfolders || [] };
+                }, `Папка «${updatedFld.title}» обновлена`, () => renderSectionManager("Изменения отменены."));
+                renderSectionManager();
+              } catch (e) { renderSectionManager("Ошибка: " + e.message); }
+            }, () => renderSectionManager(), async () => {
+              renderSectionManager("Удаление папки...");
+              try {
+                await applySchemaMutation(s => {
                   const sec = s.sections.find(x => x.id === sectionId);
                   if (sec && sec.folders) sec.folders.splice(idx, 1);
-                },
-                `Удалена папка «${targetFld.title}»`,
-                () => renderSectionManager("Удаление папки отменено.")
-              );
-              renderSectionManager();
-            } catch (e) {
-              renderSectionManager("Ошибка: " + e.message);
-            }
-          } else if (act === "edit") {
-            openFolderForm(
-              targetFld,
-              async (updatedFld) => {
-                renderSectionManager("Сохранение папки...");
-                try {
-                  await applySchemaMutation(
-                    s => {
-                      const sec = s.sections.find(x => x.id === sectionId);
-                      if (sec && sec.folders) sec.folders[idx] = updatedFld;
-                    },
-                    `Папка «${updatedFld.title}» обновлена`,
-                    () => renderSectionManager("Изменения отменены.")
-                  );
-                  renderSectionManager();
-                } catch (e) {
-                  renderSectionManager("Ошибка: " + e.message);
-                }
-              },
-              () => renderSectionManager(),
-              async () => {
-                renderSectionManager("Удаление папки...");
-                try {
-                  await applySchemaMutation(
-                    s => {
-                      const sec = s.sections.find(x => x.id === sectionId);
-                      if (sec && sec.folders) sec.folders.splice(idx, 1);
-                    },
-                    `Удалена папка «${targetFld.title}»`,
-                    () => renderSectionManager("Удаление папки отменено.")
-                  );
-                  renderSectionManager();
-                } catch (e) {
-                  renderSectionManager("Ошибка: " + e.message);
-                }
-              }
-            );
+                }, `Удалена папка «${targetFld.title}»`, () => renderSectionManager("Удаление папки отменено."));
+                renderSectionManager();
+              } catch (e) { renderSectionManager("Ошибка: " + e.message); }
+            });
           }
         };
       });
-
       document.querySelectorAll("[data-dact]").forEach(btn => {
         btn.onclick = async () => {
           const docId = btn.getAttribute("data-doc-id");
@@ -1396,34 +1182,38 @@ unlisted: true
               await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
               await loadAllData();
               renderSectionManager();
-            } catch (e) {
-              renderSectionManager("Ошибка: " + e.message);
-            }
+            } catch (e) { renderSectionManager("Ошибка: " + e.message); }
           }
         };
       });
     }
-
     renderSectionManager();
   }
-
-  // === МОДАЛЬНОЕ ОКНО: УПРАВЛЕНИЕ ПАПКОЙ (МГНОВЕННОЕ СОХРАНЕНИЕ) ===
   function openManageSingleFolderModal(sectionId, folderId) {
     if (!isAdmin || !sectionId || !folderId) return;
-
     function renderFolderView(statusMsg = "") {
       const section = (schema.sections || []).find(s => s.id === sectionId);
       const folder = section && (section.folders || []).find(f => f.id === folderId);
-      if (!section || !folder) {
-        closeModal();
-        return;
-      }
-
-      const folderDocs = sortItems(
-        allDocs.filter(d => d.sectionId === section.id && d.folderId === folder.id),
-        "date-desc"
-      );
-
+      if (!section || !folder) { closeModal(); return; }
+      const subfolders = Array.isArray(folder.subfolders) ? folder.subfolders : [];
+      const folderDocs = sortItems(allDocs.filter(d => d.sectionId === section.id && d.folderId === folder.id && !d.subfolderId), "date-desc");
+      const totalDeep = countDocsInFolderDeep(section.id, folder.id);
+      const subfoldersHtml = subfolders.map((sf, idx) => {
+        const cnt = countDocsInSubfolder(section.id, folder.id, sf.id);
+        const subText = sf.link ? `Ссылка: ${escapeHtml(sf.link)}` : `Записей: ${cnt}${sf.desc ? " • " + escapeHtml(sf.desc) : ""}`;
+        return `
+          <div class="ej-mgr-item">
+            <div class="ej-mgr-info">
+              <div><strong>❖ ${escapeHtml(sf.title)}</strong></div>
+              <div style="font-size:0.78rem;color:#9b9890;">${subText}</div>
+            </div>
+            <div class="ej-mgr-btns">
+              <button class="ej-action-btn" data-sfact="edit" data-idx="${idx}" title="Редактировать подпапку">✎</button>
+              <button class="ej-action-btn ej-danger" data-sfact="del" data-idx="${idx}" title="Удалить подпапку">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
       const docsHtml = folderDocs.map(doc => {
         const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
         return `
@@ -1433,79 +1223,119 @@ unlisted: true
               <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
             </div>
             <div class="ej-mgr-btns">
-              <button class="ej-action-btn" data-fdact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать запись">✎</button>
+              <button class="ej-action-btn" data-fdact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать / перенести">✎</button>
               <button class="ej-action-btn ej-danger" data-fdact="del" data-doc-id="${escapeHtml(doc.id)}" title="Удалить запись">✕</button>
             </div>
           </div>
         `;
       }).join("");
-
       openModal(`
         <div class="ej-editor">
           <h2 class="ej-reader-title">Управление папкой: ${escapeHtml(folder.title)}</h2>
-          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
-            Записей в папке: ${folderDocs.length}${folder.link ? " • Ссылка: " + escapeHtml(folder.link) : ""}
-          </div>
+          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">Подпапок: ${subfolders.length} • Всего записей в папке: ${totalDeep}${folder.link ? " • Ссылка: " + escapeHtml(folder.link) : ""}</div>
           <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button id="ej-sfmgr-add-sub" class="ej-action-btn">+ Добавить подпапку</button>
             <button id="ej-sfmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
+            <button id="ej-sfmgr-import" class="ej-action-btn">⇧ Импорт файлов</button>
             <button id="ej-sfmgr-settings" class="ej-action-btn">✎ Настроить папку</button>
           </div>
           <div id="ej-sfmgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
-          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Записи в папке</div>
-          <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>В этой папке пока нет записей.</p>"}</div>
+          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Подпапки</div>
+          <div class="ej-mgr-list">${subfoldersHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Подпапок пока нет.</p>"}</div>
+          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:1.2rem 0 0.5rem 0;">Записи в корне папки (${folderDocs.length})</div>
+          <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>Записей в корне папки нет.</p>"}</div>
         </div>
       `);
-
-      document.getElementById("ej-sfmgr-add-doc").onclick = () => {
-        openDocEditor(null, () => renderFolderView());
-      };
-
-      document.getElementById("ej-sfmgr-settings").onclick = () => {
-        openFolderForm(
-          folder,
-          async (updatedFld) => {
-            renderFolderView("Сохранение...");
-            try {
-              await applySchemaMutation(
-                s => {
-                  const sec = s.sections.find(x => x.id === sectionId);
-                  if (sec && sec.folders) {
-                    const idx = sec.folders.findIndex(f => f.id === folderId);
-                    if (idx !== -1) sec.folders[idx] = updatedFld;
-                  }
-                },
-                `Папка «${updatedFld.title}» обновлена`,
-                () => renderFolderView("Изменения отменены.")
-              );
-              renderFolderView();
-            } catch (e) {
-              renderFolderView("Ошибка: " + e.message);
-            }
-          },
-          () => renderFolderView(),
-          async () => {
-            const deletedTitle = folder.title;
-            renderFolderView("Удаление папки...");
-            try {
-              const prevSnapshot = JSON.parse(JSON.stringify(schema));
-              const nextSchema = JSON.parse(JSON.stringify(schema));
-              const sec = nextSchema.sections.find(x => x.id === sectionId);
-              if (sec && sec.folders) {
-                sec.folders = sec.folders.filter(f => f.id !== folderId);
+      document.getElementById("ej-sfmgr-add-sub").onclick = () => {
+        openFolderForm(null, true, async (newSub) => {
+          renderFolderView("Создание подпапки...");
+          try {
+            await applySchemaMutation(s => {
+              const sec = s.sections.find(x => x.id === sectionId);
+              const fld = sec && (sec.folders || []).find(f => f.id === folderId);
+              if (fld) {
+                if (!Array.isArray(fld.subfolders)) fld.subfolders = [];
+                fld.subfolders.push(newSub);
               }
-              await saveSchema(nextSchema);
-              activeFolderId = null;
-              const modal = document.getElementById("ej-sec-modal");
-              if (modal) modal.style.display = "none";
-              renderView();
-              showUndoToast(`Удалена папка «${deletedTitle}»`, prevSnapshot);
-            } catch (e) {
-              renderFolderView("Ошибка: " + e.message);
-            }
-          }
-        );
+            }, `Создана подпапка «${newSub.title}»`, () => renderFolderView("Создание подпапки отменено."));
+            renderFolderView();
+          } catch (e) { renderFolderView("Ошибка: " + e.message); }
+        }, () => renderFolderView());
       };
-
+      document.getElementById("ej-sfmgr-add-doc").onclick = () => openDocEditor(null, () => renderFolderView());
+      document.getElementById("ej-sfmgr-import").onclick = () => openBulkImportModal(sectionId, folderId, "");
+      document.getElementById("ej-sfmgr-settings").onclick = () => {
+        openFolderForm(folder, false, async (updatedFld) => {
+          renderFolderView("Сохранение...");
+          try {
+            await applySchemaMutation(s => {
+              const sec = s.sections.find(x => x.id === sectionId);
+              if (sec && sec.folders) {
+                const idx = sec.folders.findIndex(f => f.id === folderId);
+                if (idx !== -1) sec.folders[idx] = { ...updatedFld, subfolders: folder.subfolders || [] };
+              }
+            }, `Папка «${updatedFld.title}» обновлена`, () => renderFolderView("Изменения отменены."));
+            renderFolderView();
+          } catch (e) { renderFolderView("Ошибка: " + e.message); }
+        }, () => renderFolderView(), async () => {
+          const deletedTitle = folder.title;
+          renderFolderView("Удаление папки...");
+          try {
+            const prevSnapshot = JSON.parse(JSON.stringify(schema));
+            const nextSchema = JSON.parse(JSON.stringify(schema));
+            const sec = nextSchema.sections.find(x => x.id === sectionId);
+            if (sec && sec.folders) sec.folders = sec.folders.filter(f => f.id !== folderId);
+            await saveSchema(nextSchema);
+            activeFolderId = null;
+            activeSubfolderId = null;
+            const modal = document.getElementById("ej-sec-modal");
+            if (modal) modal.style.display = "none";
+            renderView();
+            showUndoToast(`Удалена папка «${deletedTitle}»`, prevSnapshot);
+          } catch (e) { renderFolderView("Ошибка: " + e.message); }
+        });
+      };
+      document.querySelectorAll("[data-sfact]").forEach(btn => {
+        btn.onclick = async () => {
+          const idx = Number(btn.getAttribute("data-idx"));
+          const act = btn.getAttribute("data-sfact");
+          const targetSub = subfolders[idx];
+          if (!targetSub) return;
+          if (act === "del") {
+            renderFolderView("Удаление подпапки...");
+            try {
+              await applySchemaMutation(s => {
+                const sec = s.sections.find(x => x.id === sectionId);
+                const fld = sec && (sec.folders || []).find(f => f.id === folderId);
+                if (fld && Array.isArray(fld.subfolders)) fld.subfolders.splice(idx, 1);
+              }, `Удалена подпапка «${targetSub.title}»`, () => renderFolderView("Удаление отменено."));
+              renderFolderView();
+            } catch (e) { renderFolderView("Ошибка: " + e.message); }
+          } else if (act === "edit") {
+            openFolderForm(targetSub, true, async (updatedSub) => {
+              renderFolderView("Сохранение подпапки...");
+              try {
+                await applySchemaMutation(s => {
+                  const sec = s.sections.find(x => x.id === sectionId);
+                  const fld = sec && (sec.folders || []).find(f => f.id === folderId);
+                  if (fld && Array.isArray(fld.subfolders)) fld.subfolders[idx] = updatedSub;
+                }, `Подпапка «${updatedSub.title}» обновлена`, () => renderFolderView("Изменения отменены."));
+                renderFolderView();
+              } catch (e) { renderFolderView("Ошибка: " + e.message); }
+            }, () => renderFolderView(), async () => {
+              renderFolderView("Удаление подпапки...");
+              try {
+                await applySchemaMutation(s => {
+                  const sec = s.sections.find(x => x.id === sectionId);
+                  const fld = sec && (sec.folders || []).find(f => f.id === folderId);
+                  if (fld && Array.isArray(fld.subfolders)) fld.subfolders.splice(idx, 1);
+                }, `Удалена подпапка «${targetSub.title}»`, () => renderFolderView("Удаление отменено."));
+                renderFolderView();
+              } catch (e) { renderFolderView("Ошибка: " + e.message); }
+            });
+          }
+        };
+      });
       document.querySelectorAll("[data-fdact]").forEach(btn => {
         btn.onclick = async () => {
           const docId = btn.getAttribute("data-doc-id");
@@ -1521,35 +1351,109 @@ unlisted: true
               await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
               await loadAllData();
               renderFolderView();
-            } catch (e) {
-              renderFolderView("Ошибка: " + e.message);
-            }
+            } catch (e) { renderFolderView("Ошибка: " + e.message); }
           }
         };
       });
     }
-
     renderFolderView();
   }
-
+  function openManageSingleSubfolderModal(sectionId, folderId, subfolderId) {
+    if (!isAdmin || !sectionId || !folderId || !subfolderId) return;
+    function renderSubfolderView(statusMsg = "") {
+      const section = (schema.sections || []).find(s => s.id === sectionId);
+      const folder = section && (section.folders || []).find(f => f.id === folderId);
+      const subfolder = folder && Array.isArray(folder.subfolders) ? folder.subfolders.find(sf => sf.id === subfolderId) : null;
+      if (!section || !folder || !subfolder) { closeModal(); return; }
+      const subDocs = sortItems(allDocs.filter(d => d.sectionId === section.id && d.folderId === folder.id && d.subfolderId === subfolder.id), "date-desc");
+      const docsHtml = subDocs.map(doc => {
+        const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
+        return `
+          <div class="ej-mgr-item">
+            <div class="ej-mgr-info">
+              <div><strong>${escapeHtml(doc.title)}</strong></div>
+              <div style="font-size:0.78rem;color:#9b9890;">${escapeHtml(getUserDisplayName(doc.author))} • ${dateStr}</div>
+            </div>
+            <div class="ej-mgr-btns">
+              <button class="ej-action-btn" data-sdact="edit" data-doc-id="${escapeHtml(doc.id)}" title="Редактировать / перенести">✎</button>
+              <button class="ej-action-btn ej-danger" data-sdact="del" data-doc-id="${escapeHtml(doc.id)}" title="Удалить запись">✕</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+      openModal(`
+        <div class="ej-editor">
+          <h2 class="ej-reader-title">Управление подпапкой: ${escapeHtml(subfolder.title)}</h2>
+          <div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">Папка: ${escapeHtml(folder.title)} • Записей: ${subDocs.length}${subfolder.link ? " • Ссылка: " + escapeHtml(subfolder.link) : ""}</div>
+          <div style="display:flex;gap:0.7rem;margin-bottom:1rem;flex-wrap:wrap;">
+            <button id="ej-submgr-add-doc" class="ej-action-btn">+ Создать запись</button>
+            <button id="ej-submgr-import" class="ej-action-btn">⇧ Импорт файлов</button>
+            <button id="ej-submgr-settings" class="ej-action-btn">✎ Настроить подпапку</button>
+          </div>
+          <div id="ej-submgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
+          <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Записи в подпапке</div>
+          <div class="ej-mgr-list">${docsHtml || "<p style='color:#9b9890;font-size:0.84rem;'>В этой подпапке пока нет записей.</p>"}</div>
+        </div>
+      `);
+      document.getElementById("ej-submgr-add-doc").onclick = () => openDocEditor(null, () => renderSubfolderView());
+      document.getElementById("ej-submgr-import").onclick = () => openBulkImportModal(sectionId, folderId, subfolderId);
+      document.getElementById("ej-submgr-settings").onclick = () => {
+        openFolderForm(subfolder, true, async (updatedSub) => {
+          renderSubfolderView("Сохранение...");
+          try {
+            await applySchemaMutation(s => {
+              const sec = s.sections.find(x => x.id === sectionId);
+              const fld = sec && (sec.folders || []).find(f => f.id === folderId);
+              if (fld && Array.isArray(fld.subfolders)) {
+                const idx = fld.subfolders.findIndex(sf => sf.id === subfolderId);
+                if (idx !== -1) fld.subfolders[idx] = updatedSub;
+              }
+            }, `Подпапка «${updatedSub.title}» обновлена`, () => renderSubfolderView("Изменения отменены."));
+            renderSubfolderView();
+          } catch (e) { renderSubfolderView("Ошибка: " + e.message); }
+        }, () => renderSubfolderView(), async () => {
+          const deletedTitle = subfolder.title;
+          renderSubfolderView("Удаление подпапки...");
+          try {
+            const prevSnapshot = JSON.parse(JSON.stringify(schema));
+            const nextSchema = JSON.parse(JSON.stringify(schema));
+            const sec = nextSchema.sections.find(x => x.id === sectionId);
+            const fld = sec && (sec.folders || []).find(f => f.id === folderId);
+            if (fld && Array.isArray(fld.subfolders)) fld.subfolders = fld.subfolders.filter(sf => sf.id !== subfolderId);
+            await saveSchema(nextSchema);
+            activeSubfolderId = null;
+            const modal = document.getElementById("ej-sec-modal");
+            if (modal) modal.style.display = "none";
+            renderView();
+            showUndoToast(`Удалена подпапка «${deletedTitle}»`, prevSnapshot);
+          } catch (e) { renderSubfolderView("Ошибка: " + e.message); }
+        });
+      };
+      document.querySelectorAll("[data-sdact]").forEach(btn => {
+        btn.onclick = async () => {
+          const docId = btn.getAttribute("data-doc-id");
+          const act = btn.getAttribute("data-sdact");
+          const doc = allDocs.find(x => x.id === docId);
+          if (!doc) return;
+          if (act === "edit") {
+            openDocEditor(doc, () => renderSubfolderView());
+          } else if (act === "del") {
+            if (!confirm(`Удалить запись «${doc.title}» безвозвратно?`)) return;
+            renderSubfolderView("Удаление записи...");
+            try {
+              await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+              await loadAllData();
+              renderSubfolderView();
+            } catch (e) { renderSubfolderView("Ошибка: " + e.message); }
+          }
+        };
+      });
+    }
+    renderSubfolderView();
+  }
   function openSectionForm(existing, onDone, onCancel) {
-    const item = existing || {
-      id: genId("sec"),
-      type: "section",
-      title: "",
-      desc: "",
-      span: 1,
-      publicWrite: false,
-      link: "",
-      folders: []
-    };
-
-    const statsLine = existing
-      ? `<div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">
-          Статистика: папок — ${(existing.folders || []).length}, записей — ${allDocs.filter(d => d.sectionId === existing.id).length}
-        </div>`
-      : "";
-
+    const item = existing || { id: genId("sec"), type: "section", title: "", desc: "", span: 1, publicWrite: false, link: "", folders: [] };
+    const statsLine = existing ? `<div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">Статистика: папок — ${(existing.folders || []).length}, записей — ${allDocs.filter(d => d.sectionId === existing.id).length}</div>` : "";
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">${existing ? "Настроить раздел" : "Новый раздел"}</h2>
@@ -1579,17 +1483,10 @@ unlisted: true
         </div>
       </div>
     `);
-
-    if (onCancel) {
-      document.getElementById("ej-sf-cancel").onclick = onCancel;
-    }
-
+    if (onCancel) document.getElementById("ej-sf-cancel").onclick = onCancel;
     document.getElementById("ej-sf-ok").onclick = () => {
       const title = document.getElementById("ej-sf-title").value.trim();
-      if (!title) {
-        alert("Укажи название раздела.");
-        return;
-      }
+      if (!title) { alert("Укажи название раздела."); return; }
       onDone({
         ...item,
         title,
@@ -1600,45 +1497,35 @@ unlisted: true
       });
     };
   }
-
-  // === ФОРМА СОЗДАНИЯ / НАСТРОЙКИ ПАПКИ ===
-  function openFolderForm(existing, onDone, onCancel, onDelete = null) {
+  function openFolderForm(existing, isSubfolder, onDone, onCancel, onDelete = null) {
+    const noun = isSubfolder ? "подпапку" : "папку";
+    const heading = existing ? (isSubfolder ? "Настроить подпапку" : "Настроить папку") : (isSubfolder ? "Новая подпапка" : "Новая папка");
     const fld = existing || {
-      id: genId("fld"),
+      id: genId(isSubfolder ? "sub" : "fld"),
       title: "",
       desc: "",
       link: "",
       createdAt: new Date().toISOString()
     };
-
     openModal(`
       <div class="ej-editor">
-        <h2 class="ej-reader-title">${existing ? "Настроить папку" : "Новая папка"}</h2>
-        <input type="text" id="ej-fld-title" class="ej-ed-input" placeholder="Название папки" value="${escapeHtml(fld.title)}" />
+        <h2 class="ej-reader-title">${heading}</h2>
+        <input type="text" id="ej-fld-title" class="ej-ed-input" placeholder="${isSubfolder ? "Название подпапки" : "Название папки"}" value="${escapeHtml(fld.title)}" />
         <input type="text" id="ej-fld-desc" class="ej-ed-input" placeholder="Описание (необязательно)" value="${escapeHtml(fld.desc || "")}" />
         <input type="text" id="ej-fld-link" class="ej-ed-input" placeholder="Ссылка на функционал (оставь пустым для обычной папки, например /constellations)" value="${escapeHtml(fld.link || "")}" />
         <div class="ej-ed-footer" style="flex-wrap:wrap;">
           <button id="ej-fld-ok" class="ej-cta ej-cta-sm">СОХРАНИТЬ</button>
           ${onCancel ? `<button id="ej-fld-cancel" class="ej-action-btn">Отмена</button>` : ""}
-          ${onDelete ? `<button id="ej-fld-del" class="ej-action-btn ej-danger">Удалить папку</button>` : ""}
+          ${onDelete ? `<button id="ej-fld-del" class="ej-action-btn ej-danger">Удалить ${noun}</button>` : ""}
           <span id="ej-fld-msg" style="font-size:0.82rem;color:#b89968;"></span>
         </div>
       </div>
     `);
-
-    if (onCancel) {
-      document.getElementById("ej-fld-cancel").onclick = onCancel;
-    }
-    if (onDelete) {
-      document.getElementById("ej-fld-del").onclick = onDelete;
-    }
-
+    if (onCancel) document.getElementById("ej-fld-cancel").onclick = onCancel;
+    if (onDelete) document.getElementById("ej-fld-del").onclick = onDelete;
     document.getElementById("ej-fld-ok").onclick = async () => {
       const title = document.getElementById("ej-fld-title").value.trim();
-      if (!title) {
-        alert("Введи название папки.");
-        return;
-      }
+      if (!title) { alert(`Введи название (${noun}).`); return; }
       const updatedFld = {
         ...fld,
         title,
@@ -1648,12 +1535,206 @@ unlisted: true
       await onDone(updatedFld);
     };
   }
-
-  // === ЧТЕНИЕ И РЕДАКТИРОВАНИЕ ДОКУМЕНТОВ (С ПЕРЕНОСОМ) ===
+  function openBulkImportModal(defaultSecId, defaultFldId = "", defaultSubId = "") {
+    if (!currentUser) return;
+    importAbortFlag = false;
+    let parsedFiles = [];
+    const availableSections = (schema.sections || []).filter(s => s.type !== "group" && !s.link && (isAdmin || s.publicWrite || s.id === defaultSecId));
+    const secOptionsHtml = availableSections.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === defaultSecId ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("");
+    openModal(`
+      <div class="ej-editor">
+        <h2 class="ej-reader-title">Пакетный импорт файлов</h2>
+        <div style="font-size:0.82rem;color:#9b9890;margin-bottom:0.9rem;">
+          Формат шапки распознаётся автоматически: строка <b>Тема:</b> становится названием записи, а остальные строки шапки (<b>Видео:</b>, <b>Ссылка:</b>, <b>Тайминг:</b> и др.) идут в начало описания перед разделителем.
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.65rem;margin-bottom:0.9rem;">
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Раздел</label>
+            <select id="ej-imp-sec" class="ej-const-select" style="width:100%;">${secOptionsHtml}</select>
+          </div>
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Папка</label>
+            <select id="ej-imp-fld" class="ej-const-select" style="width:100%;"></select>
+          </div>
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Подпапка</label>
+            <select id="ej-imp-sub" class="ej-const-select" style="width:100%;"></select>
+          </div>
+        </div>
+        <div style="display:flex;gap:1.1rem;flex-wrap:wrap;margin-bottom:0.9rem;font-size:0.84rem;color:#e8e4d9;">
+          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;"><input type="checkbox" id="ej-imp-strip-ts" checked /> Убирать таймкод из «Тема:»</label>
+          <label style="display:flex;align-items:center;gap:0.4rem;cursor:pointer;"><input type="checkbox" id="ej-imp-skip-dup" checked /> Пропускать дубликаты по названию</label>
+          <label style="display:flex;align-items:center;gap:0.4rem;">Пауза (мс): <input type="number" id="ej-imp-delay" value="1200" min="300" max="10000" step="100" style="width:74px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.2rem 0.4rem;border-radius:3px;" /></label>
+        </div>
+        <div style="margin-bottom:0.9rem;">
+          <input type="file" id="ej-imp-files" multiple accept=".txt,.md,text/plain,text/markdown" style="color:#e8e4d9;font-size:0.85rem;max-width:100%;" />
+        </div>
+        <div id="ej-imp-preview" style="max-height:210px;overflow-y:auto;border:1px solid rgba(212,175,106,0.22);border-radius:4px;padding:0.65rem;font-size:0.8rem;color:#9b9890;margin-bottom:0.9rem;">
+          Файлы не выбраны. Можно выделить сразу десятки или сотни .txt/.md файлов.
+        </div>
+        <div id="ej-imp-progress-wrap" style="display:none;margin-bottom:0.9rem;">
+          <div style="height:6px;background:#1c2030;border-radius:3px;overflow:hidden;margin-bottom:0.45rem;">
+            <div id="ej-imp-bar" style="height:100%;width:0%;background:#d4af6a;transition:width 0.25s;"></div>
+          </div>
+          <div id="ej-imp-status" style="font-size:0.82rem;color:#d4af6a;"></div>
+        </div>
+        <div class="ej-ed-footer" style="flex-wrap:wrap;">
+          <button id="ej-imp-start" class="ej-cta ej-cta-sm" disabled>НАЧАТЬ ИМПОРТ</button>
+          <button id="ej-imp-stop" class="ej-action-btn ej-danger" style="display:none;">Остановить</button>
+          <span id="ej-imp-msg" style="font-size:0.82rem;color:#b89968;"></span>
+        </div>
+      </div>
+    `);
+    const secSelect = document.getElementById("ej-imp-sec");
+    const fldSelect = document.getElementById("ej-imp-fld");
+    const subSelect = document.getElementById("ej-imp-sub");
+    const fileInput = document.getElementById("ej-imp-files");
+    const stripTsCb = document.getElementById("ej-imp-strip-ts");
+    const skipDupCb = document.getElementById("ej-imp-skip-dup");
+    const delayInput = document.getElementById("ej-imp-delay");
+    const previewEl = document.getElementById("ej-imp-preview");
+    const startBtn = document.getElementById("ej-imp-start");
+    const stopBtn = document.getElementById("ej-imp-stop");
+    const progWrap = document.getElementById("ej-imp-progress-wrap");
+    const barEl = document.getElementById("ej-imp-bar");
+    const statusEl = document.getElementById("ej-imp-status");
+    const msgEl = document.getElementById("ej-imp-msg");
+    function populateFolders(secId, selFld = "", selSub = "") {
+      const sec = (schema.sections || []).find(s => s.id === secId);
+      const folders = (sec && sec.folders) ? sec.folders.filter(f => !f.link) : [];
+      fldSelect.innerHTML = `<option value="">Корень раздела</option>` + folders.map(f => `<option value="${escapeHtml(f.id)}" ${f.id === selFld ? "selected" : ""}>❖ ${escapeHtml(f.title)}</option>`).join("");
+      populateSubfolders(secId, fldSelect.value, selSub);
+    }
+    function populateSubfolders(secId, fldId, selSub = "") {
+      const sec = (schema.sections || []).find(s => s.id === secId);
+      const fld = sec && (sec.folders || []).find(f => f.id === fldId);
+      const subs = (fld && Array.isArray(fld.subfolders)) ? fld.subfolders.filter(sf => !sf.link) : [];
+      if (!fldId || subs.length === 0) {
+        subSelect.innerHTML = `<option value="">— нет —</option>`;
+        subSelect.disabled = true;
+      } else {
+        subSelect.disabled = false;
+        subSelect.innerHTML = `<option value="">Корень папки</option>` + subs.map(sf => `<option value="${escapeHtml(sf.id)}" ${sf.id === selSub ? "selected" : ""}>❖ ${escapeHtml(sf.title)}</option>`).join("");
+      }
+    }
+    populateFolders(secSelect.value, defaultFldId, defaultSubId);
+    secSelect.onchange = () => populateFolders(secSelect.value, "", "");
+    fldSelect.onchange = () => populateSubfolders(secSelect.value, fldSelect.value, "");
+    async function refreshPreview() {
+      const files = Array.from(fileInput.files || []);
+      if (files.length === 0) {
+        parsedFiles = [];
+        previewEl.innerHTML = "Файлы не выбраны.";
+        startBtn.disabled = true;
+        return;
+      }
+      const stripTs = stripTsCb.checked;
+      parsedFiles = [];
+      for (const f of files) {
+        const text = await f.text();
+        parsedFiles.push(parseImportedFile(f.name, text, stripTs));
+      }
+      startBtn.disabled = false;
+      const sample = parsedFiles.slice(0, 8).map(p => `<div style="margin-bottom:0.45rem;padding-bottom:0.45rem;border-bottom:1px solid rgba(255,255,255,0.06);"><div style="color:#e8e4d9;"><b>${escapeHtml(p.title)}</b></div><div style="color:#8f8c84;font-size:0.74rem;">${p.headerLines.length ? "Шапка: " + p.headerLines.length + " стр. • " : "Без шапки • "}файл: ${escapeHtml(p.filename)}</div></div>`).join("");
+      const more = parsedFiles.length > 8 ? `<div style="color:#d4af6a;margin-top:0.4rem;">...и ещё ${parsedFiles.length - 8} файлов</div>` : "";
+      previewEl.innerHTML = `<div style="color:#d4af6a;margin-bottom:0.5rem;">Выбрано файлов: ${parsedFiles.length}</div>${sample}${more}`;
+    }
+    fileInput.onchange = refreshPreview;
+    stripTsCb.onchange = refreshPreview;
+    stopBtn.onclick = () => {
+      importAbortFlag = true;
+      stopBtn.disabled = true;
+      statusEl.textContent = "Остановка после текущего файла...";
+    };
+    startBtn.onclick = async () => {
+      if (parsedFiles.length === 0) return;
+      if (!targetCategoryId) { msgEl.textContent = "Не найдена категория в GitHub Discussions."; return; }
+      importAbortFlag = false;
+      startBtn.disabled = true;
+      fileInput.disabled = true;
+      stopBtn.style.display = "inline-flex";
+      stopBtn.disabled = false;
+      progWrap.style.display = "block";
+      msgEl.textContent = "";
+      const secId = secSelect.value;
+      const fldId = fldSelect.value || "";
+      const subId = subSelect.disabled ? "" : (subSelect.value || "");
+      const skipDup = skipDupCb.checked;
+      const delayMs = Math.max(300, Number(delayInput.value) || 1200);
+      const existingTitles = new Set(
+        allDocs
+          .filter(d => d.sectionId === secId && (d.folderId || "") === fldId && (d.subfolderId || "") === subId)
+          .map(d => d.title.trim().toLowerCase())
+      );
+      let created = 0;
+      let skipped = 0;
+      let failed = 0;
+      for (let i = 0; i < parsedFiles.length; i++) {
+        if (importAbortFlag) break;
+        const item = parsedFiles[i];
+        const pct = Math.round(((i + 1) / parsedFiles.length) * 100);
+        if (skipDup && existingTitles.has(item.title.trim().toLowerCase())) {
+          skipped++;
+          barEl.style.width = pct + "%";
+          statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пропущен дубликат: ${item.title}`;
+          continue;
+        }
+        statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Загрузка: ${item.title}...`;
+        const packed = packDocBody(secId, fldId, subId, item.body);
+        let ok = false;
+        let lastErr = "";
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (importAbortFlag) break;
+          try {
+            const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title: item.title, body: packed });
+            const newId = res && res.createDiscussion && res.createDiscussion.discussion ? res.createDiscussion.discussion.id : genId("doc");
+            allDocs.push({
+              id: newId,
+              title: item.title,
+              body: item.body,
+              sectionId: secId,
+              folderId: fldId,
+              subfolderId: subId,
+              updatedAt: new Date().toISOString(),
+              author: currentUser.login,
+              avatar: currentUser.avatar_url || ""
+            });
+            existingTitles.add(item.title.trim().toLowerCase());
+            created++;
+            ok = true;
+            break;
+          } catch (e) {
+            lastErr = e.message || String(e);
+            if (/rate limit|secondary|abuse|submitted too quickly|403/i.test(lastErr)) {
+              statusEl.textContent = `[${i + 1}/${parsedFiles.length}] Пауза 15 сек (лимит GitHub API)...`;
+              await sleep(15000);
+            } else {
+              await sleep(2000);
+            }
+          }
+        }
+        if (!ok && !importAbortFlag) {
+          failed++;
+          msgEl.textContent = `Ошибки: ${failed} (последняя: ${lastErr})`;
+        }
+        barEl.style.width = pct + "%";
+        if (i < parsedFiles.length - 1 && !importAbortFlag) {
+          await sleep(delayMs);
+        }
+      }
+      stopBtn.style.display = "none";
+      fileInput.disabled = false;
+      startBtn.disabled = false;
+      const doneText = importAbortFlag
+        ? `Остановлено. Загружено: ${created}, пропущено: ${skipped}, ошибок: ${failed}.`
+        : `Готово! Загружено: ${created}, пропущено: ${skipped}, ошибок: ${failed}.`;
+      statusEl.textContent = doneText;
+      renderView();
+    };
+  }
   function openReader(doc, section) {
     const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
     const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
-
     openModal(`
       <div class="ej-reader">
         <div class="ej-const-meta">
@@ -1663,16 +1744,10 @@ unlisted: true
           <span>Обновлено: ${dateStr}</span>
         </div>
         <h2 class="ej-reader-title">${escapeHtml(doc.title)}</h2>
-        ${canModify ? `
-          <div class="ej-owner-actions">
-            <button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать / Перенести</button>
-            <button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button>
-          </div>
-        ` : ""}
+        ${canModify ? `<div class="ej-owner-actions"><button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать / Перенести</button><button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button></div>` : ""}
         <div class="ej-reader-body">${renderMarkdown(doc.body)}</div>
       </div>
     `);
-
     if (canModify) {
       document.getElementById("ej-sec-doc-edit").onclick = () => openDocEditor(doc);
       document.getElementById("ej-sec-doc-del").onclick = async () => {
@@ -1681,32 +1756,21 @@ unlisted: true
           await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
           closeModal();
           await loadAllData();
-        } catch (e) {
-          alert("Ошибка удаления: " + e.message);
-        }
+        } catch (e) { alert("Ошибка удаления: " + e.message); }
       };
     }
   }
-
   function openDocEditor(existing = null, onAfterSave = null) {
     const initialSecId = existing ? existing.sectionId : activeSectionId;
     const initialFldId = existing ? (existing.folderId || "") : (activeFolderId || "");
-
-    const availableSections = (schema.sections || []).filter(s =>
-      s.type !== "group" &&
-      !s.link &&
-      (isAdmin || s.publicWrite || s.id === initialSecId)
-    );
-
-    const secOptionsHtml = availableSections.map(s =>
-      `<option value="${escapeHtml(s.id)}" ${s.id === initialSecId ? "selected" : ""}>${escapeHtml(s.title)}</option>`
-    ).join("");
-
+    const initialSubId = existing ? (existing.subfolderId || "") : (activeSubfolderId || "");
+    const availableSections = (schema.sections || []).filter(s => s.type !== "group" && !s.link && (isAdmin || s.publicWrite || s.id === initialSecId));
+    const secOptionsHtml = availableSections.map(s => `<option value="${escapeHtml(s.id)}" ${s.id === initialSecId ? "selected" : ""}>${escapeHtml(s.title)}</option>`).join("");
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">${existing ? "Редактировать запись" : "Новая запись"}</h2>
         <input type="text" id="ej-sdoc-title" class="ej-ed-input" placeholder="Заголовок записи" value="${existing ? escapeHtml(existing.title) : ""}" />
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.8rem;margin-bottom:0.9rem;">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0.65rem;margin-bottom:0.9rem;">
           <div>
             <label class="ej-sort-label" style="display:block;margin-bottom:0.35rem;">Раздел</label>
             <select id="ej-sdoc-sec" class="ej-const-select" style="width:100%;">${secOptionsHtml}</select>
@@ -1714,6 +1778,10 @@ unlisted: true
           <div>
             <label class="ej-sort-label" style="display:block;margin-bottom:0.35rem;">Папка</label>
             <select id="ej-sdoc-fld" class="ej-const-select" style="width:100%;"></select>
+          </div>
+          <div>
+            <label class="ej-sort-label" style="display:block;margin-bottom:0.35rem;">Подпапка</label>
+            <select id="ej-sdoc-sub" class="ej-const-select" style="width:100%;"></select>
           </div>
         </div>
         <textarea id="ej-sdoc-body" class="ej-ed-textarea" placeholder="Текст документа... Поддерживается Markdown (**жирный**, *курсив*, ## заголовки, > цитаты, ссылки).">${existing ? escapeHtml(existing.body) : ""}</textarea>
@@ -1724,130 +1792,131 @@ unlisted: true
         </div>
       </div>
     `);
-
     const secSelect = document.getElementById("ej-sdoc-sec");
     const fldSelect = document.getElementById("ej-sdoc-fld");
-
-    function populateFolderSelect(targetSecId, selectedFldId = "") {
+    const subSelect = document.getElementById("ej-sdoc-sub");
+    function populateFolderSelect(targetSecId, selectedFldId = "", selectedSubId = "") {
       const sec = (schema.sections || []).find(s => s.id === targetSecId);
       const folders = (sec && sec.folders) ? sec.folders.filter(f => !f.link) : [];
-      fldSelect.innerHTML =
-        `<option value="">Корень раздела (без папки)</option>` +
-        folders.map(f =>
-          `<option value="${escapeHtml(f.id)}" ${f.id === selectedFldId ? "selected" : ""}>❖ ${escapeHtml(f.title)}</option>`
-        ).join("");
+      fldSelect.innerHTML = `<option value="">Корень раздела</option>` + folders.map(f => `<option value="${escapeHtml(f.id)}" ${f.id === selectedFldId ? "selected" : ""}>❖ ${escapeHtml(f.title)}</option>`).join("");
+      populateSubSelect(targetSecId, fldSelect.value, selectedSubId);
     }
-
-    populateFolderSelect(secSelect.value, initialFldId);
-    secSelect.onchange = () => populateFolderSelect(secSelect.value, "");
-
-    if (onAfterSave) {
-      document.getElementById("ej-sdoc-cancel").onclick = onAfterSave;
+    function populateSubSelect(targetSecId, targetFldId, selectedSubId = "") {
+      const sec = (schema.sections || []).find(s => s.id === targetSecId);
+      const fld = sec && (sec.folders || []).find(f => f.id === targetFldId);
+      const subs = (fld && Array.isArray(fld.subfolders)) ? fld.subfolders.filter(sf => !sf.link) : [];
+      if (!targetFldId || subs.length === 0) {
+        subSelect.innerHTML = `<option value="">— нет —</option>`;
+        subSelect.disabled = true;
+      } else {
+        subSelect.disabled = false;
+        subSelect.innerHTML = `<option value="">Корень папки</option>` + subs.map(sf => `<option value="${escapeHtml(sf.id)}" ${sf.id === selectedSubId ? "selected" : ""}>❖ ${escapeHtml(sf.title)}</option>`).join("");
+      }
     }
-
+    populateFolderSelect(secSelect.value, initialFldId, initialSubId);
+    secSelect.onchange = () => populateFolderSelect(secSelect.value, "", "");
+    fldSelect.onchange = () => populateSubSelect(secSelect.value, fldSelect.value, "");
+    if (onAfterSave) document.getElementById("ej-sdoc-cancel").onclick = onAfterSave;
     document.getElementById("ej-sdoc-save").onclick = async () => {
       const title = document.getElementById("ej-sdoc-title").value.trim();
       const rawText = document.getElementById("ej-sdoc-body").value.trim();
       const msg = document.getElementById("ej-sdoc-msg");
-
-      if (!title || !rawText) {
-        msg.textContent = "Заполни заголовок и текст.";
-        return;
-      }
-      if (title === SCHEMA_TITLE || title === PRESENCE_TITLE || title === META_TITLE) {
-        msg.textContent = "Этот заголовок зарезервирован.";
-        return;
-      }
-
+      if (!title || !rawText) { msg.textContent = "Заполни заголовок и текст."; return; }
+      if (title === SCHEMA_TITLE || title === PRESENCE_TITLE || title === META_TITLE) { msg.textContent = "Этот заголовок зарезервирован."; return; }
       msg.textContent = "Сохранение...";
       try {
         const secId = secSelect.value || initialSecId;
         const fldId = fldSelect.value || "";
-        const packedBody = packDocBody(secId, fldId, rawText);
-
+        const subId = subSelect.disabled ? "" : (subSelect.value || "");
+        const packedBody = packDocBody(secId, fldId, subId, rawText);
         if (existing) {
-          await ghGraphQL(`
-            mutation($id: ID!, $title: String!, $body: String!) {
-              updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) {
-                discussion { id }
-              }
-            }
-          `, { id: existing.id, title, body: packedBody });
+          await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existing.id, title, body: packedBody });
         } else {
           if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
-          await ghGraphQL(`
-            mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) {
-              createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) {
-                discussion { id }
-              }
-            }
-          `, { repoId, catId: targetCategoryId, title, body: packedBody });
+          await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title, body: packedBody });
         }
         closeModal();
         currentPage = 1;
         await loadAllData();
         if (onAfterSave) onAfterSave();
-      } catch (e) {
-        msg.textContent = "Ошибка: " + e.message;
-      }
+      } catch (e) { msg.textContent = "Ошибка: " + e.message; }
     };
   }
-
   async function boot() {
     if (!document.getElementById("ej-sec-grid")) return;
-
     activeSectionId = null;
     activeFolderId = null;
+    activeSubfolderId = null;
     currentPage = 1;
     clearUndoToast();
     if (presenceTimer) clearInterval(presenceTimer);
-
     document.getElementById("ej-sec-back-root").onclick = () => {
       clearUndoToast();
       activeSectionId = null;
       activeFolderId = null;
+      activeSubfolderId = null;
       currentPage = 1;
       renderView();
     };
     document.getElementById("ej-sec-back-parent").onclick = () => {
       clearUndoToast();
-      activeFolderId = null;
+      if (activeSubfolderId) {
+        activeSubfolderId = null;
+      } else {
+        activeFolderId = null;
+      }
       currentPage = 1;
       renderView();
     };
     document.getElementById("ej-sec-users-btn").onclick = openUsersModal;
     document.getElementById("ej-sec-manage-btn").onclick = () => {
-      if (!activeSectionId) {
-        openManageSectionsModal();
-      } else if (activeFolderId) {
-        openManageSingleFolderModal(activeSectionId, activeFolderId);
-      } else {
-        openManageSectionModal(activeSectionId);
-      }
+      if (!activeSectionId) openManageSectionsModal();
+      else if (activeSubfolderId) openManageSingleSubfolderModal(activeSectionId, activeFolderId, activeSubfolderId);
+      else if (activeFolderId) openManageSingleFolderModal(activeSectionId, activeFolderId);
+      else openManageSectionModal(activeSectionId);
+    };
+    document.getElementById("ej-sec-import-btn").onclick = () => {
+      if (!activeSectionId) return;
+      openBulkImportModal(activeSectionId, activeFolderId || "", activeSubfolderId || "");
     };
     document.getElementById("ej-sec-new-folder").onclick = () => {
       const secId = activeSectionId;
       if (!secId) return;
-      openFolderForm(null, async (newFld) => {
-        const msg = document.getElementById("ej-fld-msg");
-        if (msg) msg.textContent = "Создание папки...";
-        try {
-          await applySchemaMutation(
-            s => {
+      if (activeFolderId && !activeSubfolderId) {
+        const fldId = activeFolderId;
+        openFolderForm(null, true, async (newSub) => {
+          const msg = document.getElementById("ej-fld-msg");
+          if (msg) msg.textContent = "Создание подпапки...";
+          try {
+            await applySchemaMutation(s => {
+              const targetSec = s.sections.find(x => x.id === secId);
+              const targetFld = targetSec && (targetSec.folders || []).find(f => f.id === fldId);
+              if (targetFld) {
+                if (!Array.isArray(targetFld.subfolders)) targetFld.subfolders = [];
+                targetFld.subfolders.push(newSub);
+              }
+            }, `Создана подпапка «${newSub.title}»`);
+            const modal = document.getElementById("ej-sec-modal");
+            if (modal) modal.style.display = "none";
+          } catch (e) { if (msg) msg.textContent = "Ошибка: " + e.message; }
+        }, closeModal);
+      } else if (!activeFolderId) {
+        openFolderForm(null, false, async (newFld) => {
+          const msg = document.getElementById("ej-fld-msg");
+          if (msg) msg.textContent = "Создание папки...";
+          try {
+            await applySchemaMutation(s => {
               const targetSec = s.sections.find(x => x.id === secId);
               if (targetSec) {
                 if (!targetSec.folders) targetSec.folders = [];
-                targetSec.folders.push(newFld);
+                targetSec.folders.push({ ...newFld, subfolders: [] });
               }
-            },
-            `Создана папка «${newFld.title}»`
-          );
-          const modal = document.getElementById("ej-sec-modal");
-          if (modal) modal.style.display = "none";
-        } catch (e) {
-          if (msg) msg.textContent = "Ошибка: " + e.message;
-        }
-      }, closeModal);
+            }, `Создана папка «${newFld.title}»`);
+            const modal = document.getElementById("ej-sec-modal");
+            if (modal) modal.style.display = "none";
+          } catch (e) { if (msg) msg.textContent = "Ошибка: " + e.message; }
+        }, closeModal);
+      }
     };
     document.getElementById("ej-sec-new-doc").onclick = () => openDocEditor(null);
     document.getElementById("ej-sec-sort").onchange = () => { currentPage = 1; renderView(); };
@@ -1855,17 +1924,14 @@ unlisted: true
     document.getElementById("ej-sec-modal").onclick = (e) => {
       if (e.target.id === "ej-sec-modal") closeModal();
     };
-
     await initAuth();
     await loadAllData();
-
     presenceTimer = setInterval(() => {
       if (document.getElementById("ej-sec-grid") && currentUser) {
         syncPresence(true);
       }
     }, 120000);
   }
-
   document.addEventListener("nav", boot);
   if (document.readyState !== "loading") boot();
   else document.addEventListener("DOMContentLoaded", boot);
