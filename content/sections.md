@@ -5,148 +5,166 @@ unlisted: true
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Caveat:wght@400;600&family=Comfortaa:wght@400;600&family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=JetBrains+Mono:wght@400;600&family=Kurale&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Marck+Script&family=Oswald:wght@400;600&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
 
 <style>
 .ej-sections-dynamic {
   position: relative;
   overflow-x: hidden;
-  --ej-r-bg: #10141f;
-  --ej-bg-filter: transparent;
-  --ej-card-bg: rgba(16, 20, 31, 0.72);
-  --ej-ctrl-bg: rgba(16, 20, 31, 0.78);
-  --ej-r-text: #e8e4d9;
-  --ej-r-heading: #f3e6c8;
+  --ej-r-bg: #0f131e;
+  --ej-bg-backdrop: none;
+  --ej-bg-tint: transparent;
+  --ej-card-bg: rgba(14, 18, 29, 0.56);
+  --ej-ctrl-bg: rgba(14, 18, 29, 0.64);
+  --ej-r-text: #ebe6da;
+  --ej-r-heading: #f6e8c9;
   --ej-r-accent: #d4af6a;
-  --ej-r-muted: #a6a196;
-  --ej-r-border: rgba(212, 175, 106, 0.32);
+  --ej-r-muted: #b0aa9d;
+  --ej-r-border: rgba(212, 175, 106, 0.36);
   --ej-r-code-bg: rgba(212, 175, 106, 0.14);
-  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.05);
   --ej-r-scheme: dark;
   --ej-r-font: inherit;
 }
 
-/* Фильтр темы поверх космического фона */
+/* Фильтр темы прямо на космический фон (не трогает текст и кнопки) */
 .ej-sections-dynamic::before {
   content: "";
   position: fixed;
   inset: 0;
-  background: var(--ej-bg-filter);
+  background: var(--ej-bg-tint);
+  backdrop-filter: var(--ej-bg-backdrop);
+  -webkit-backdrop-filter: var(--ej-bg-backdrop);
   pointer-events: none;
   z-index: 0;
-  transition: background 0.25s ease;
+  transition: backdrop-filter 0.25s ease, background 0.25s ease;
 }
 
-/* Темы */
+/* Светлая: мягкая инверсия космоса с прозрачностью */
 .ej-sections-dynamic[data-reader-theme="light"] {
-  --ej-r-bg: #f7f4ee;
-  --ej-bg-filter: rgba(247, 244, 238, 0.84);
-  --ej-card-bg: rgba(255, 253, 248, 0.88);
-  --ej-ctrl-bg: rgba(255, 253, 248, 0.9);
-  --ej-r-text: #24211c;
-  --ej-r-heading: #161411;
-  --ej-r-accent: #8f6d2e;
-  --ej-r-muted: #5f584c;
-  --ej-r-border: rgba(143, 109, 46, 0.32);
-  --ej-r-code-bg: rgba(143, 109, 46, 0.12);
-  --ej-r-quote-bg: rgba(36, 33, 28, 0.045);
+  --ej-r-bg: #f4f1ea;
+  --ej-bg-backdrop: invert(0.88) hue-rotate(180deg) saturate(0.75) brightness(1.06);
+  --ej-bg-tint: rgba(255, 252, 246, 0.18);
+  --ej-card-bg: rgba(255, 252, 246, 0.54);
+  --ej-ctrl-bg: rgba(255, 252, 246, 0.66);
+  --ej-r-text: #1c1914;
+  --ej-r-heading: #12100d;
+  --ej-r-accent: #825d21;
+  --ej-r-muted: #453f34;
+  --ej-r-border: rgba(130, 93, 33, 0.42);
+  --ej-r-code-bg: rgba(130, 93, 33, 0.12);
+  --ej-r-quote-bg: rgba(28, 25, 20, 0.06);
   --ej-r-scheme: light;
 }
+/* Инверсия: контрастный «негатив» космоса */
+.ej-sections-dynamic[data-reader-theme="invert"] {
+  --ej-r-bg: #eef2f7;
+  --ej-bg-backdrop: invert(0.95) hue-rotate(180deg) contrast(1.05);
+  --ej-bg-tint: rgba(255, 255, 255, 0.08);
+  --ej-card-bg: rgba(245, 248, 252, 0.5);
+  --ej-ctrl-bg: rgba(245, 248, 252, 0.62);
+  --ej-r-text: #111622;
+  --ej-r-heading: #070a10;
+  --ej-r-accent: #1d4e89;
+  --ej-r-muted: #384152;
+  --ej-r-border: rgba(29, 78, 137, 0.38);
+  --ej-r-code-bg: rgba(29, 78, 137, 0.12);
+  --ej-r-quote-bg: rgba(17, 22, 34, 0.06);
+  --ej-r-scheme: light;
+}
+/* Сепия: винтажный тёплый архив */
 .ej-sections-dynamic[data-reader-theme="sepia"] {
-  --ej-r-bg: #efe6d5;
-  --ej-bg-filter: rgba(239, 230, 213, 0.85);
-  --ej-card-bg: rgba(247, 240, 226, 0.88);
-  --ej-ctrl-bg: rgba(247, 240, 226, 0.92);
-  --ej-r-text: #3b3022;
-  --ej-r-heading: #241b11;
-  --ej-r-accent: #8c5e2a;
-  --ej-r-muted: #6e5c45;
-  --ej-r-border: rgba(140, 94, 42, 0.32);
-  --ej-r-code-bg: rgba(140, 94, 42, 0.13);
-  --ej-r-quote-bg: rgba(59, 48, 34, 0.05);
-  --ej-r-scheme: light;
+  --ej-r-bg: #261d14;
+  --ej-bg-backdrop: sepia(0.88) brightness(0.82) contrast(1.06);
+  --ej-bg-tint: rgba(64, 42, 18, 0.18);
+  --ej-card-bg: rgba(38, 28, 18, 0.58);
+  --ej-ctrl-bg: rgba(38, 28, 18, 0.68);
+  --ej-r-text: #f0e1c6;
+  --ej-r-heading: #ffe9be;
+  --ej-r-accent: #e0a95c;
+  --ej-r-muted: #cbb796;
+  --ej-r-border: rgba(224, 169, 92, 0.38);
+  --ej-r-code-bg: rgba(224, 169, 92, 0.14);
+  --ej-r-quote-bg: rgba(255, 233, 190, 0.06);
+  --ej-r-scheme: dark;
 }
-.ej-sections-dynamic[data-reader-theme="sand"] {
-  --ej-r-bg: #f3eadb;
-  --ej-bg-filter: rgba(243, 234, 219, 0.84);
-  --ej-card-bg: rgba(250, 244, 233, 0.88);
-  --ej-ctrl-bg: rgba(250, 244, 233, 0.92);
-  --ej-r-text: #332b20;
-  --ej-r-heading: #1f1912;
-  --ej-r-accent: #9a6b32;
-  --ej-r-muted: #6b5e4b;
-  --ej-r-border: rgba(154, 107, 50, 0.32);
-  --ej-r-code-bg: rgba(154, 107, 50, 0.12);
-  --ej-r-quote-bg: rgba(51, 43, 32, 0.05);
-  --ej-r-scheme: light;
+/* Аврора: изумрудно-бирюзовый космос */
+.ej-sections-dynamic[data-reader-theme="aurora"] {
+  --ej-r-bg: #0c1b1d;
+  --ej-bg-backdrop: hue-rotate(115deg) saturate(1.45) brightness(0.92);
+  --ej-bg-tint: rgba(10, 42, 46, 0.16);
+  --ej-card-bg: rgba(10, 29, 32, 0.56);
+  --ej-ctrl-bg: rgba(10, 29, 32, 0.66);
+  --ej-r-text: #ddf3ef;
+  --ej-r-heading: #c6fff4;
+  --ej-r-accent: #5eead4;
+  --ej-r-muted: #9ec5bf;
+  --ej-r-border: rgba(94, 234, 212, 0.35);
+  --ej-r-code-bg: rgba(94, 234, 212, 0.13);
+  --ej-r-quote-bg: rgba(94, 234, 212, 0.06);
+  --ej-r-scheme: dark;
 }
-.ej-sections-dynamic[data-reader-theme="sage"] {
-  --ej-r-bg: #eef2ec;
-  --ej-bg-filter: rgba(238, 242, 236, 0.85);
-  --ej-card-bg: rgba(246, 249, 245, 0.88);
-  --ej-ctrl-bg: rgba(246, 249, 245, 0.92);
-  --ej-r-text: #232d25;
-  --ej-r-heading: #141d16;
-  --ej-r-accent: #4a6b52;
-  --ej-r-muted: #526155;
-  --ej-r-border: rgba(74, 107, 82, 0.32);
-  --ej-r-code-bg: rgba(74, 107, 82, 0.11);
-  --ej-r-quote-bg: rgba(35, 45, 37, 0.045);
-  --ej-r-scheme: light;
+/* Марс: багрово-терракотовый космос */
+.ej-sections-dynamic[data-reader-theme="mars"] {
+  --ej-r-bg: #1c1012;
+  --ej-bg-backdrop: hue-rotate(-58deg) saturate(1.55) brightness(0.86);
+  --ej-bg-tint: rgba(58, 16, 20, 0.18);
+  --ej-card-bg: rgba(31, 16, 18, 0.58);
+  --ej-ctrl-bg: rgba(31, 16, 18, 0.68);
+  --ej-r-text: #f3e2de;
+  --ej-r-heading: #ffd7cc;
+  --ej-r-accent: #f08c70;
+  --ej-r-muted: #cca9a0;
+  --ej-r-border: rgba(240, 140, 112, 0.36);
+  --ej-r-code-bg: rgba(240, 140, 112, 0.14);
+  --ej-r-quote-bg: rgba(240, 140, 112, 0.06);
+  --ej-r-scheme: dark;
 }
-.ej-sections-dynamic[data-reader-theme="lavender"] {
-  --ej-r-bg: #f0eef5;
-  --ej-bg-filter: rgba(240, 238, 245, 0.85);
-  --ej-card-bg: rgba(248, 246, 252, 0.88);
-  --ej-ctrl-bg: rgba(248, 246, 252, 0.92);
-  --ej-r-text: #272333;
-  --ej-r-heading: #171421;
-  --ej-r-accent: #6b5699;
-  --ej-r-muted: #5c556e;
-  --ej-r-border: rgba(107, 86, 153, 0.3);
-  --ej-r-code-bg: rgba(107, 86, 153, 0.12);
-  --ej-r-quote-bg: rgba(39, 35, 51, 0.05);
-  --ej-r-scheme: light;
+/* Эфир: аметистово-фиолетовый космос */
+.ej-sections-dynamic[data-reader-theme="ether"] {
+  --ej-r-bg: #161124;
+  --ej-bg-backdrop: hue-rotate(48deg) saturate(1.55) brightness(0.92);
+  --ej-bg-tint: rgba(38, 18, 66, 0.16);
+  --ej-card-bg: rgba(24, 17, 42, 0.56);
+  --ej-ctrl-bg: rgba(24, 17, 42, 0.66);
+  --ej-r-text: #eae3f7;
+  --ej-r-heading: #efe5ff;
+  --ej-r-accent: #c4a1ff;
+  --ej-r-muted: #b6aacd;
+  --ej-r-border: rgba(196, 161, 255, 0.36);
+  --ej-r-code-bg: rgba(196, 161, 255, 0.13);
+  --ej-r-quote-bg: rgba(196, 161, 255, 0.06);
+  --ej-r-scheme: dark;
 }
+/* Монохром: строгий чёрно-белый космос */
+.ej-sections-dynamic[data-reader-theme="mono"] {
+  --ej-r-bg: #141414;
+  --ej-bg-backdrop: grayscale(1) contrast(1.18) brightness(0.9);
+  --ej-bg-tint: rgba(0, 0, 0, 0.12);
+  --ej-card-bg: rgba(20, 20, 20, 0.58);
+  --ej-ctrl-bg: rgba(20, 20, 20, 0.68);
+  --ej-r-text: #ededed;
+  --ej-r-heading: #ffffff;
+  --ej-r-accent: #c8c8c8;
+  --ej-r-muted: #a6a6a6;
+  --ej-r-border: rgba(255, 255, 255, 0.3);
+  --ej-r-code-bg: rgba(255, 255, 255, 0.1);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.05);
+  --ej-r-scheme: dark;
+}
+/* Графит: приглушённый стальной космос */
 .ej-sections-dynamic[data-reader-theme="slate"] {
-  --ej-r-bg: #1e222a;
-  --ej-bg-filter: rgba(30, 34, 42, 0.72);
-  --ej-card-bg: rgba(36, 41, 51, 0.82);
-  --ej-ctrl-bg: rgba(36, 41, 51, 0.9);
-  --ej-r-text: #d8dde6;
-  --ej-r-heading: #eef1f6;
+  --ej-r-bg: #1a1f28;
+  --ej-bg-backdrop: grayscale(0.58) brightness(0.84) contrast(1.04);
+  --ej-bg-tint: rgba(22, 28, 38, 0.16);
+  --ej-card-bg: rgba(28, 34, 44, 0.58);
+  --ej-ctrl-bg: rgba(28, 34, 44, 0.68);
+  --ej-r-text: #dce2ec;
+  --ej-r-heading: #f2f5fa;
   --ej-r-accent: #c8a96e;
-  --ej-r-muted: #98a2b3;
-  --ej-r-border: rgba(200, 169, 110, 0.28);
-  --ej-r-code-bg: rgba(255, 255, 255, 0.07);
-  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
-  --ej-r-scheme: dark;
-}
-.ej-sections-dynamic[data-reader-theme="midnight"] {
-  --ej-r-bg: #111827;
-  --ej-bg-filter: rgba(17, 24, 39, 0.7);
-  --ej-card-bg: rgba(20, 29, 48, 0.8);
-  --ej-ctrl-bg: rgba(20, 29, 48, 0.9);
-  --ej-r-text: #e2e8f0;
-  --ej-r-heading: #f8fafc;
-  --ej-r-accent: #93c5fd;
-  --ej-r-muted: #94a3b8;
-  --ej-r-border: rgba(147, 197, 253, 0.28);
-  --ej-r-code-bg: rgba(147, 197, 253, 0.12);
-  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
-  --ej-r-scheme: dark;
-}
-.ej-sections-dynamic[data-reader-theme="forest"] {
-  --ej-r-bg: #121b16;
-  --ej-bg-filter: rgba(18, 27, 22, 0.72);
-  --ej-card-bg: rgba(22, 34, 27, 0.82);
-  --ej-ctrl-bg: rgba(22, 34, 27, 0.9);
-  --ej-r-text: #d7e3da;
-  --ej-r-heading: #ecf5ee;
-  --ej-r-accent: #86b394;
-  --ej-r-muted: #93a899;
-  --ej-r-border: rgba(134, 179, 148, 0.3);
-  --ej-r-code-bg: rgba(134, 179, 148, 0.12);
+  --ej-r-muted: #a3aec0;
+  --ej-r-border: rgba(200, 169, 110, 0.32);
+  --ej-r-code-bg: rgba(255, 255, 255, 0.08);
   --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
   --ej-r-scheme: dark;
 }
@@ -172,11 +190,42 @@ unlisted: true
   font-family: var(--ej-r-font) !important;
 }
 
-/* Слои поверх фильтра */
+/* Слои поверх фильтра и ровное выравнивание верхнего бара */
 .ej-topbar {
   position: relative;
   z-index: 50;
-  align-items: flex-start !important;
+  display: flex;
+  justify-content: space-between;
+  align-items: center !important;
+  gap: 0.75rem;
+}
+.ej-topbar-right {
+  display: flex;
+  align-items: center !important;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  position: relative;
+  z-index: 51;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: auto !important;
+}
+.ej-prefs-bar {
+  display: inline-flex;
+  align-items: center !important;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+  position: relative;
+  z-index: 52;
+  margin: 0 !important;
+  padding: 0 !important;
+  pointer-events: auto !important;
+}
+.ej-sections-dynamic .ej-auth-bar,
+.ej-sections-dynamic .ej-user-pill {
+  margin: 0 !important;
+  align-self: center !important;
 }
 .ej-sections-dynamic .ej-const-wrap {
   position: relative;
@@ -212,6 +261,8 @@ unlisted: true
   background: var(--ej-card-bg) !important;
   border-color: var(--ej-r-border) !important;
   color: var(--ej-r-text) !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 .ej-sections-dynamic .ej-card:hover {
   border-color: var(--ej-r-accent) !important;
@@ -225,6 +276,8 @@ unlisted: true
   background: var(--ej-ctrl-bg) !important;
   color: var(--ej-r-text) !important;
   border-color: var(--ej-r-border) !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
 .ej-sections-dynamic .ej-user-pill button {
   color: var(--ej-r-accent) !important;
@@ -242,25 +295,6 @@ unlisted: true
   color: var(--ej-r-text);
 }
 
-.ej-topbar-right {
-  display: flex;
-  align-items: flex-start !important;
-  gap: 0.55rem;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  position: relative;
-  z-index: 51;
-  pointer-events: auto !important;
-}
-.ej-prefs-bar {
-  display: inline-flex;
-  align-items: flex-start;
-  gap: 0.4rem;
-  flex-wrap: wrap;
-  position: relative;
-  z-index: 52;
-  pointer-events: auto !important;
-}
 .ej-pref-select {
   appearance: none;
   background: var(--ej-ctrl-bg);
@@ -276,6 +310,8 @@ unlisted: true
   position: relative;
   z-index: 53;
   pointer-events: auto !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   transition: border-color 0.2s, background 0.2s, color 0.2s;
 }
 .ej-pref-select option {
@@ -308,13 +344,28 @@ unlisted: true
 .ej-sections-dynamic[data-cols="4"] .ej-const-wrap {
   max-width: 1760px;
 }
+
+/* Центрирование карточек в неполностью заполненных рядах */
 .ej-sections-dynamic .ej-grid {
-  display: grid;
-  grid-template-columns: repeat(var(--ej-cols, 2), minmax(0, 1fr));
+  display: flex !important;
+  flex-wrap: wrap !important;
+  justify-content: center !important;
+  gap: 1rem;
   width: 100%;
   box-sizing: border-box;
 }
-.ej-sections-dynamic .ej-card,
+.ej-sections-dynamic .ej-grid > .ej-card {
+  flex: 0 1 calc((100% - (var(--ej-cols, 2) - 1) * 1rem) / var(--ej-cols, 2));
+  min-width: 0;
+  max-width: calc((100% - (var(--ej-cols, 2) - 1) * 1rem) / var(--ej-cols, 2));
+  box-sizing: border-box;
+}
+.ej-sections-dynamic .ej-grid > .ej-card-wide,
+.ej-sections-dynamic .ej-grid > .ej-sec-group-header {
+  flex: 0 0 100% !important;
+  max-width: 100% !important;
+  width: 100%;
+}
 .ej-sections-dynamic .ej-card-body {
   min-width: 0;
   max-width: 100%;
@@ -453,6 +504,10 @@ unlisted: true
   .ej-desktop-only {
     display: none !important;
   }
+  .ej-topbar {
+    align-items: flex-start !important;
+    flex-wrap: wrap;
+  }
   .ej-topbar-right {
     gap: 0.4rem;
   }
@@ -466,8 +521,11 @@ unlisted: true
     max-width: 100% !important;
   }
   .ej-sections-dynamic .ej-grid {
-    grid-template-columns: minmax(0, 1fr) !important;
     gap: 0.85rem !important;
+  }
+  .ej-sections-dynamic .ej-grid > .ej-card {
+    flex: 0 0 100% !important;
+    max-width: 100% !important;
   }
   .ej-sections-dynamic .ej-card {
     padding: 1rem 0.95rem !important;
@@ -610,26 +668,26 @@ unlisted: true
   const READER_FONTS = [
     { id: "default", label: "Шрифт: По умолчанию", css: "inherit" },
     { id: "literata", label: "Шрифт: Literata", css: "'Literata', Georgia, serif" },
-    { id: "ptserif", label: "Шрифт: PT Serif", css: "'PT Serif', Georgia, serif" },
-    { id: "lora", label: "Шрифт: Lora", css: "'Lora', Georgia, serif" },
-    { id: "cormorant", label: "Шрифт: Cormorant Garamond", css: "'Cormorant Garamond', Georgia, serif" },
-    { id: "playfair", label: "Шрифт: Playfair Display", css: "'Playfair Display', Georgia, serif" },
-    { id: "merriweather", label: "Шрифт: Merriweather", css: "'Merriweather', Georgia, serif" },
-    { id: "inter", label: "Шрифт: Inter", css: "'Inter', system-ui, sans-serif" },
-    { id: "ibmplex", label: "Шрифт: IBM Plex Sans", css: "'IBM Plex Sans', system-ui, sans-serif" },
+    { id: "cormorant", label: "Шрифт: Cormorant", css: "'Cormorant Garamond', Georgia, serif" },
+    { id: "playfair", label: "Шрифт: Playfair", css: "'Playfair Display', Georgia, serif" },
+    { id: "kurale", label: "Шрифт: Kurale", css: "'Kurale', Georgia, serif" },
+    { id: "comfortaa", label: "Шрифт: Comfortaa", css: "'Comfortaa', system-ui, sans-serif" },
+    { id: "oswald", label: "Шрифт: Oswald", css: "'Oswald', system-ui, sans-serif" },
+    { id: "caveat", label: "Шрифт: Caveat", css: "'Caveat', cursive" },
+    { id: "marck", label: "Шрифт: Marck Script", css: "'Marck Script', cursive" },
     { id: "jetbrains", label: "Шрифт: JetBrains Mono", css: "'JetBrains Mono', monospace" }
   ];
 
   const READER_THEMES = [
     { id: "dark", label: "Тема: Ночь" },
     { id: "light", label: "Тема: Светлая" },
+    { id: "invert", label: "Тема: Инверсия" },
     { id: "sepia", label: "Тема: Сепия" },
-    { id: "sand", label: "Тема: Песок" },
-    { id: "sage", label: "Тема: Шалфей" },
-    { id: "lavender", label: "Тема: Лаванда" },
-    { id: "slate", label: "Тема: Графит" },
-    { id: "midnight", label: "Тема: Чернила" },
-    { id: "forest", label: "Тема: Лес" }
+    { id: "aurora", label: "Тема: Аврора" },
+    { id: "mars", label: "Тема: Марс" },
+    { id: "ether", label: "Тема: Эфир" },
+    { id: "mono", label: "Тема: Монохром" },
+    { id: "slate", label: "Тема: Графит" }
   ];
 
   const DEFAULT_SCHEMA = {
@@ -969,11 +1027,17 @@ unlisted: true
     }
     return { filename, title: title || "Без названия", headerLines, body: finalBody };
   }
+  function countDocsInSectionDeep(sectionId) {
+    return allDocs.filter(d => d.sectionId === sectionId).length;
+  }
   function countDocsInFolderDeep(sectionId, folderId) {
     return allDocs.filter(d => d.sectionId === sectionId && d.folderId === folderId).length;
   }
   function countDocsInSubfolder(sectionId, folderId, subfolderId) {
     return allDocs.filter(d => d.sectionId === sectionId && d.folderId === folderId && d.subfolderId === subfolderId).length;
+  }
+  function blockDeleteWithAlert(kindLabel, title, count) {
+    alert(`Нельзя удалить ${kindLabel} «${title}», пока внутри есть записи (${count} шт.).\nСначала очистите или перенесите записи.`);
   }
   function clearUndoToast() {
     if (undoTimer) {
@@ -1758,7 +1822,7 @@ unlisted: true
             </div>
           `;
         }
-        const docCount = allDocs.filter(d => d.sectionId === item.id).length;
+        const docCount = countDocsInSectionDeep(item.id);
         const folderCount = (item.folders || []).length;
         const statsText = item.link ? `Ссылка: ${escapeHtml(item.link)}` : `Папок: ${folderCount} • Записей: ${docCount}`;
         return `
@@ -1824,6 +1888,13 @@ unlisted: true
               renderList();
             } catch (e) { renderList("Ошибка: " + e.message); }
           } else if (act === "del") {
+            if (target.type !== "group") {
+              const cnt = countDocsInSectionDeep(target.id);
+              if (cnt > 0) {
+                blockDeleteWithAlert("раздел", target.title, cnt);
+                return;
+              }
+            }
             renderList("Удаление...");
             try {
               await applySchemaMutation(s => { s.sections.splice(idx, 1); }, `Удалён элемент «${target.title}»`, () => renderList("Удаление отменено."));
@@ -1860,7 +1931,8 @@ unlisted: true
       if (!section) { closeModal(); return; }
       const folders = section.folders || [];
       const rootDocs = sortItems(allDocs.filter(d => d.sectionId === section.id && !d.folderId), "date-desc");
-      const totalSectionDocs = allDocs.filter(d => d.sectionId === section.id).length;
+      const allSectionDocs = allDocs.filter(d => d.sectionId === section.id);
+      const totalSectionDocs = allSectionDocs.length;
       const foldersHtml = folders.map((fld, idx) => {
         const cnt = countDocsInFolderDeep(section.id, fld.id);
         const subCnt = Array.isArray(fld.subfolders) ? fld.subfolders.length : 0;
@@ -1902,6 +1974,7 @@ unlisted: true
             <button id="ej-fmgr-add-doc" class="ej-action-btn">+ Создать запись</button>
             <button id="ej-fmgr-import" class="ej-action-btn">⇧ Импорт файлов</button>
             <button id="ej-fmgr-settings" class="ej-action-btn">✎ Настроить раздел</button>
+            ${totalSectionDocs > 0 ? `<button id="ej-fmgr-clear" class="ej-action-btn ej-danger">🗑 Очистить раздел (${totalSectionDocs})</button>` : ""}
           </div>
           <div id="ej-fmgr-msg" style="font-size:0.82rem;color:#b89968;margin-bottom:0.8rem;">${escapeHtml(statusMsg)}</div>
           <div style="font-size:0.78rem;letter-spacing:0.12em;text-transform:uppercase;color:#d4af6a;margin:0.8rem 0 0.5rem 0;">Папки раздела</div>
@@ -1927,6 +2000,12 @@ unlisted: true
       };
       document.getElementById("ej-fmgr-add-doc").onclick = () => openDocEditor(null, () => renderSectionManager());
       document.getElementById("ej-fmgr-import").onclick = () => openBulkImportModal(sectionId, "", "");
+      const clearSecBtn = document.getElementById("ej-fmgr-clear");
+      if (clearSecBtn) {
+        clearSecBtn.onclick = () => {
+          openBulkDeleteModal(section.title, allSectionDocs, () => renderSectionManager(), "раздел");
+        };
+      }
       document.getElementById("ej-fmgr-settings").onclick = () => {
         openSectionForm(section, async (updated) => {
           renderSectionManager("Сохранение настроек...");
@@ -1946,6 +2025,11 @@ unlisted: true
           const targetFld = folders[idx];
           if (!targetFld) return;
           if (act === "del") {
+            const cnt = countDocsInFolderDeep(sectionId, targetFld.id);
+            if (cnt > 0) {
+              blockDeleteWithAlert("папку", targetFld.title, cnt);
+              return;
+            }
             renderSectionManager("Удаление папки...");
             try {
               await applySchemaMutation(s => {
@@ -1965,6 +2049,11 @@ unlisted: true
                 renderSectionManager();
               } catch (e) { renderSectionManager("Ошибка: " + e.message); }
             }, () => renderSectionManager(), async () => {
+              const cnt = countDocsInFolderDeep(sectionId, targetFld.id);
+              if (cnt > 0) {
+                blockDeleteWithAlert("папку", targetFld.title, cnt);
+                return;
+              }
               renderSectionManager("Удаление папки...");
               try {
                 await applySchemaMutation(s => {
@@ -2079,7 +2168,7 @@ unlisted: true
       if (clearFolderBtn) {
         clearFolderBtn.onclick = () => {
           const allFolderDocs = allDocs.filter(d => d.sectionId === sectionId && d.folderId === folderId);
-          openBulkDeleteModal(folder.title, allFolderDocs, () => renderFolderView());
+          openBulkDeleteModal(folder.title, allFolderDocs, () => renderFolderView(), "папку");
         };
       }
       document.getElementById("ej-sfmgr-settings").onclick = () => {
@@ -2096,6 +2185,11 @@ unlisted: true
             renderFolderView();
           } catch (e) { renderFolderView("Ошибка: " + e.message); }
         }, () => renderFolderView(), async () => {
+          const cnt = countDocsInFolderDeep(sectionId, folderId);
+          if (cnt > 0) {
+            blockDeleteWithAlert("папку", folder.title, cnt);
+            return;
+          }
           const deletedTitle = folder.title;
           renderFolderView("Удаление папки...");
           try {
@@ -2120,6 +2214,11 @@ unlisted: true
           const targetSub = subfolders[idx];
           if (!targetSub) return;
           if (act === "del") {
+            const cnt = countDocsInSubfolder(sectionId, folderId, targetSub.id);
+            if (cnt > 0) {
+              blockDeleteWithAlert("подпапку", targetSub.title, cnt);
+              return;
+            }
             renderFolderView("Удаление подпапки...");
             try {
               await applySchemaMutation(s => {
@@ -2141,6 +2240,11 @@ unlisted: true
                 renderFolderView();
               } catch (e) { renderFolderView("Ошибка: " + e.message); }
             }, () => renderFolderView(), async () => {
+              const cnt = countDocsInSubfolder(sectionId, folderId, targetSub.id);
+              if (cnt > 0) {
+                blockDeleteWithAlert("подпапку", targetSub.title, cnt);
+                return;
+              }
               renderFolderView("Удаление подпапки...");
               try {
                 await applySchemaMutation(s => {
@@ -2219,7 +2323,7 @@ unlisted: true
       const clearSubBtn = document.getElementById("ej-submgr-clear");
       if (clearSubBtn) {
         clearSubBtn.onclick = () => {
-          openBulkDeleteModal(subfolder.title, subDocs, () => renderSubfolderView());
+          openBulkDeleteModal(subfolder.title, subDocs, () => renderSubfolderView(), "подпапку");
         };
       }
       document.getElementById("ej-submgr-settings").onclick = () => {
@@ -2237,6 +2341,11 @@ unlisted: true
             renderSubfolderView();
           } catch (e) { renderSubfolderView("Ошибка: " + e.message); }
         }, () => renderSubfolderView(), async () => {
+          const cnt = countDocsInSubfolder(sectionId, folderId, subfolderId);
+          if (cnt > 0) {
+            blockDeleteWithAlert("подпапку", subfolder.title, cnt);
+            return;
+          }
           const deletedTitle = subfolder.title;
           renderSubfolderView("Удаление подпапки...");
           try {
@@ -2278,7 +2387,7 @@ unlisted: true
   }
   function openSectionForm(existing, onDone, onCancel) {
     const item = existing || { id: genId("sec"), type: "section", title: "", desc: "", span: 1, publicWrite: false, link: "", folders: [] };
-    const statsLine = existing ? `<div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">Статистика: папок — ${(existing.folders || []).length}, записей — ${allDocs.filter(d => d.sectionId === existing.id).length}</div>` : "";
+    const statsLine = existing ? `<div style="font-size:0.82rem;color:#9b9890;margin-bottom:1rem;">Статистика: папок — ${(existing.folders || []).length}, записей — ${countDocsInSectionDeep(existing.id)}</div>` : "";
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">${existing ? "Настроить раздел" : "Новый раздел"}</h2>
@@ -2740,16 +2849,20 @@ unlisted: true
       }
     };
   }
-  function openBulkDeleteModal(label, docsToDelete, onDone) {
+  function openBulkDeleteModal(label, docsToDelete, onDone, scopeNoun = "папку") {
     if (!isAdmin || !Array.isArray(docsToDelete) || docsToDelete.length === 0) return;
     let stopFlag = false;
+    const scopeDesc = scopeNoun === "раздел"
+      ? "из этого раздела (включая все папки и подпапки)"
+      : (scopeNoun === "подпапку" ? "из этой подпапки" : "из этой папки (включая вложенные подпапки)");
+    const stayDesc = scopeNoun === "раздел" ? "Сам раздел и его структура останутся." : "Сама папка и её структура останутся.";
     openModal(`
       <div class="ej-editor">
         <h2 class="ej-reader-title">Очистка: ${escapeHtml(label)}</h2>
-        <div style="font-size:0.86rem;color:#e8e4d9;margin-bottom:0.9rem;">
-          Будут <b>безвозвратно удалены</b> все записи из этой папки (включая вложенные подпапки): <b>${docsToDelete.length}</b> шт. Сама папка и её структура останутся.
+        <div style="font-size:0.86rem;color:var(--ej-r-text);margin-bottom:0.9rem;">
+          Будут <b>безвозвратно удалены</b> все записи ${scopeDesc}: <b>${docsToDelete.length}</b> шт. ${stayDesc}
         </div>
-        <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:1rem;font-size:0.86rem;color:#e8e4d9;">
+        <div style="display:flex;align-items:center;gap:0.6rem;margin-bottom:1rem;font-size:0.86rem;color:var(--ej-r-text);">
           <span>Пауза между удалениями (мс):</span>
           <input type="number" id="ej-del-delay" value="1500" min="300" max="10000" step="100" style="width:82px;background:#0b0e17;color:#e8e4d9;border:1px solid #3a3d4a;padding:0.25rem 0.45rem;border-radius:3px;" />
         </div>
