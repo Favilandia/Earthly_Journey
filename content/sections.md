@@ -85,6 +85,52 @@ unlisted: true
   top: 50%;
   transform: translateY(-50%);
 }
+
+/* Жёсткая фиксация цветов модалки (защита от светлой темы Windows/Quartz) */
+.ej-sections-dynamic .ej-modal-box {
+  color: #e8e4d9 !important;
+  color-scheme: dark;
+}
+.ej-sections-dynamic .ej-reader-body,
+.ej-sections-dynamic .ej-reader-body p,
+.ej-sections-dynamic .ej-reader-body li,
+.ej-sections-dynamic .ej-reader-body div,
+.ej-sections-dynamic .ej-reader-body span,
+.ej-sections-dynamic .ej-reader-body strong,
+.ej-sections-dynamic .ej-reader-body em {
+  color: #e8e4d9 !important;
+  opacity: 1 !important;
+}
+.ej-sections-dynamic .ej-reader-body h1,
+.ej-sections-dynamic .ej-reader-body h2,
+.ej-sections-dynamic .ej-reader-body h3,
+.ej-sections-dynamic .ej-reader-title {
+  color: #f3e6c8 !important;
+  opacity: 1 !important;
+}
+.ej-sections-dynamic .ej-reader-body a {
+  color: #d4af6a !important;
+  background: transparent !important;
+  text-decoration: underline;
+  word-break: break-all;
+}
+.ej-sections-dynamic .ej-reader-body a:hover {
+  color: #f3e6c8 !important;
+}
+.ej-sections-dynamic .ej-reader-body code {
+  background: rgba(212, 175, 106, 0.14) !important;
+  color: #e8e4d9 !important;
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+}
+.ej-sections-dynamic .ej-reader-body blockquote {
+  color: #cfc8b8 !important;
+  border-left: 3px solid rgba(212, 175, 106, 0.5) !important;
+  background: rgba(255, 255, 255, 0.03) !important;
+  padding: 0.5rem 0.9rem;
+  margin: 0.8rem 0;
+}
+
 @media (max-width: 768px) {
   .ej-desktop-only {
     display: none !important;
@@ -309,14 +355,6 @@ unlisted: true
       }
     });
   }
-  function toBase64Utf8(str) {
-    const bytes = new TextEncoder().encode(str);
-    let binary = "";
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return btoa(binary);
-  }
   function slugifyPathPart(str) {
     return String(str || "item")
       .trim()
@@ -371,9 +409,21 @@ unlisted: true
     html = html.replace(/^&gt; (.*$)/gim, '<blockquote>$1</blockquote>');
     html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
-    html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+    html = html.replace(/`([^`]+)`/g, (_, inner) => {
+      const trimmed = inner.trim();
+      if (/^https?:\/\/[^\s<>"]+$/i.test(trimmed)) {
+        return `<a href="${trimmed}" target="_blank" rel="noopener noreferrer">${trimmed}</a>`;
+      }
+      return `<code>${inner}</code>`;
+    });
     html = html.replace(/!\[([^\]]*)\]\((https?:\/\/[^\s)]+)\)/g, '<img src="$2" alt="$1" style="max-width:100%;border-radius:4px;margin:0.8rem 0;">');
-    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+    html = html.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+    html = html.replace(/(<a\b[^>]*>.*?<\/a>|<img\b[^>]*>|<code\b[^>]*>.*?<\/code>)|(https?:\/\/[^\s<)"'\]`]+)/gi, (m, tag, url) => {
+      if (tag) return tag;
+      const cleanUrl = url.replace(/[.,;:!?]+$/, "");
+      const trailing = url.slice(cleanUrl.length);
+      return `<a href="${cleanUrl}" target="_blank" rel="noopener noreferrer">${cleanUrl}</a>${trailing}`;
+    });
     html = html.replace(/\n\n/g, '</p><p>');
     html = html.replace(/\n/g, '<br>');
     return '<p>' + html + '</p>';
@@ -434,16 +484,29 @@ unlisted: true
     parts.sort((a, b) => a.partNum - b.partNum);
     return parts;
   }
+  async function fetchDocPartCommentsPublic(docNumber) {
+    if (!docNumber) return [];
+    const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/discussions/${docNumber}/comments?per_page=100`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const nodes = await res.json();
+    const parts = [];
+    for (const c of nodes) {
+      const parsed = parsePartComment(c.body);
+      if (parsed) {
+        parts.push({ id: c.node_id || c.id, partNum: parsed.partNum, body: parsed.cleanBody });
+      }
+    }
+    parts.sort((a, b) => a.partNum - b.partNum);
+    return parts;
+  }
   async function fetchDocFullText(doc) {
     if (!doc) return "";
-    if (!getToken() || !doc.partsCount || doc.partsCount <= 1) return doc.body;
-    try {
-      const parts = await fetchDocPartComments(doc.id);
-      if (parts.length === 0) return doc.body;
-      return [doc.body, ...parts.map(p => p.body)].join("\n\n");
-    } catch (e) {
-      return doc.body;
-    }
+    if (!doc.partsCount || doc.partsCount <= 1) return doc.body;
+    const parts = getToken()
+      ? await fetchDocPartComments(doc.id)
+      : await fetchDocPartCommentsPublic(doc.number);
+    if (parts.length === 0) return doc.body;
+    return [doc.body, ...parts.map(p => p.body)].join("\n\n");
   }
   async function saveDocWithParts(existingDoc, secId, fldId, subId, title, fullText, onStatus = null) {
     const chunks = splitTextIntoChunks(fullText, MAX_DOC_CHARS);
@@ -451,14 +514,15 @@ unlisted: true
     const packedFirst = packDocBody(secId, fldId, subId, chunks[0], totalParts);
     if (!existingDoc) {
       if (!targetCategoryId) throw new Error("Не найдена категория в GitHub Discussions.");
-      const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id } } }`, { repoId, catId: targetCategoryId, title, body: packedFirst });
+      const res = await ghGraphQL(`mutation($repoId: ID!, $catId: ID!, $title: String!, $body: String!) { createDiscussion(input: {repositoryId: $repoId, categoryId: $catId, title: $title, body: $body}) { discussion { id number } } }`, { repoId, catId: targetCategoryId, title, body: packedFirst });
       const newDocId = res.createDiscussion.discussion.id;
+      const newDocNumber = res.createDiscussion.discussion.number;
       for (let k = 1; k < chunks.length; k++) {
         if (onStatus) onStatus(`Сохранение части ${k + 1}/${chunks.length}...`);
         await ghGraphQL(`mutation($discussionId: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $discussionId, body: $body}) { comment { id } } }`, { discussionId: newDocId, body: packPartComment(k + 1, chunks[k]) });
         if (k < chunks.length - 1) await sleep(600);
       }
-      return { id: newDocId, firstBody: chunks[0], partsCount: totalParts };
+      return { id: newDocId, number: newDocNumber, firstBody: chunks[0], partsCount: totalParts };
     } else {
       const existingParts = await fetchDocPartComments(existingDoc.id);
       await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existingDoc.id, title, body: packedFirst });
@@ -477,7 +541,7 @@ unlisted: true
       for (let j = chunks.length - 1; j < existingParts.length; j++) {
         await ghGraphQL(`mutation($id: ID!) { deleteDiscussionComment(input: {id: $id}) { clientMutationId } }`, { id: existingParts[j].id });
       }
-      return { id: existingDoc.id, firstBody: chunks[0], partsCount: totalParts };
+      return { id: existingDoc.id, number: existingDoc.number, firstBody: chunks[0], partsCount: totalParts };
     }
   }
   function parseImportedFile(filename, rawText) {
@@ -653,7 +717,7 @@ unlisted: true
         let hasNextPage = true;
         let cursor = null;
         while (hasNextPage) {
-          const data = await ghGraphQL(`query($owner: String!, $repo: String!, $cursor: String) { repository(owner: $owner, name: $repo) { id discussionCategories(first: 20) { nodes { id name } } discussions(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id title body updatedAt author { login avatarUrl } } } } }`, { owner: OWNER, repo: REPO, cursor });
+          const data = await ghGraphQL(`query($owner: String!, $repo: String!, $cursor: String) { repository(owner: $owner, name: $repo) { id discussionCategories(first: 20) { nodes { id name } } discussions(first: 100, after: $cursor, orderBy: {field: UPDATED_AT, direction: DESC}) { pageInfo { hasNextPage endCursor } nodes { id number title body updatedAt author { login avatarUrl } } } } }`, { owner: OWNER, repo: REPO, cursor });
           repoId = data.repository.id;
           const cats = data.repository.discussionCategories.nodes;
           for (const pref of PREFERRED_CATEGORIES) {
@@ -663,6 +727,7 @@ unlisted: true
           if (!targetCategoryId && cats.length > 0) targetCategoryId = cats[0].id;
           const nodes = data.repository.discussions.nodes.map(d => ({
             id: d.id,
+            number: d.number,
             title: d.title,
             body: d.body,
             updatedAt: d.updatedAt,
@@ -682,6 +747,7 @@ unlisted: true
           const items = await res.json();
           const mapped = items.map(d => ({
             id: d.node_id,
+            number: d.number,
             title: d.title,
             body: d.body,
             updatedAt: d.updated_at,
@@ -755,6 +821,7 @@ unlisted: true
         if (parsedDoc) {
           allDocs.push({
             id: item.id,
+            number: item.number,
             title: item.title,
             body: parsedDoc.cleanBody,
             sectionId: parsedDoc.sectionId,
@@ -1943,78 +2010,6 @@ unlisted: true
     onStatus(`Готово! Загружено ${files.length} файлов в ${branch} за 1 коммит.`);
     return newCommitData.sha;
   }
-  async function uploadFilesOneByOne({
-    branch = "v5",
-    files,
-    delayMs = 1500,
-    signal,
-    onStatus = () => {},
-    onProgress = () => {}
-  }) {
-    const token = getToken();
-    if (!token) throw new Error("Не найден токен GitHub. Войди через GitHub.");
-    if (!files || !files.length) return { uploaded: 0, errors: [] };
-
-    const apiBase = `https://api.github.com/repos/${OWNER}/${REPO}/contents`;
-    const headers = {
-      Authorization: `Bearer ${token}`,
-      Accept: "application/vnd.github+json",
-      "Content-Type": "application/json"
-    };
-
-    let uploaded = 0;
-    const errors = [];
-
-    for (let i = 0; i < files.length; i++) {
-      const file = files[i];
-      const cleanPath = file.path.replace(/^\/+/, "");
-      onStatus(`[${i + 1}/${files.length}] Загрузка: ${cleanPath}...`);
-
-      try {
-        let existingSha = undefined;
-        const getRes = await fetch(
-          `${apiBase}/${cleanPath}?ref=${encodeURIComponent(branch)}`,
-          { headers, signal }
-        );
-        if (getRes.ok) {
-          const existingData = await getRes.json();
-          existingSha = existingData.sha;
-        }
-
-        const body = {
-          message: `Импорт: ${cleanPath}`,
-          content: toBase64Utf8(file.content),
-          branch
-        };
-        if (existingSha) body.sha = existingSha;
-
-        const putRes = await fetch(`${apiBase}/${cleanPath}`, {
-          method: "PUT",
-          headers,
-          body: JSON.stringify(body),
-          signal
-        });
-
-        if (!putRes.ok) {
-          const errText = await putRes.text();
-          throw new Error(`HTTP ${putRes.status}: ${errText}`);
-        }
-
-        uploaded++;
-      } catch (err) {
-        if (err.name === "AbortError") throw err;
-        errors.push({ path: cleanPath, error: err.message });
-      }
-
-      onProgress(Math.round(((i + 1) / files.length) * 100));
-      if (i < files.length - 1 && delayMs > 0) {
-        await sleepWithAbort(delayMs, signal);
-      }
-    }
-
-    onStatus(`Готово! Загружено: ${uploaded}/${files.length}. Ошибок: ${errors.length}`);
-    return { uploaded, errors };
-  }
   function openBulkImportModal(defaultSecId, defaultFldId = "", defaultSubId = "") {
     if (!currentUser) return;
     if (ejImportAbortController) {
@@ -2031,7 +2026,6 @@ unlisted: true
           <label class="ej-sort-label" style="display:block;margin-bottom:0.3rem;">Режим импорта</label>
           <select id="ej-imp-mode" class="ej-const-select" style="width:100%;">
             <option value="repo-single">В репозиторий (${OWNER}/${REPO}, ветка v5) — 1 коммит (рекомендуется)</option>
-            <option value="repo-single-each">В репозиторий (${OWNER}/${REPO}, ветка v5) — поштучно (Contents API)</option>
             <option value="discussions">В GitHub Discussions (поштучно, сразу в списке разделов)</option>
           </select>
         </div>
@@ -2194,7 +2188,7 @@ unlisted: true
       msgEl.textContent = "";
 
       try {
-        if (mode === "repo-single" || mode === "repo-single-each") {
+        if (mode === "repo-single") {
           const branch = (branchInput.value || "v5").trim();
           const baseDir = (repoPathInput.value || "content/imported").trim().replace(/^\/+|\/+$/g, "");
           const filesToUpload = parsedFiles.map(item => {
@@ -2204,34 +2198,17 @@ unlisted: true
             return { path: `${baseDir}/${safeName}`, content: mdContent };
           });
 
-          const onStatus = (text) => { statusEl.textContent = text; };
-          const onProgress = (pct) => { barEl.style.width = pct + "%"; };
-
-          if (mode === "repo-single") {
-            const sha = await commitFilesSingleCommit({
-              branch,
-              files: filesToUpload,
-              message: `Пакетный импорт (${filesToUpload.length} файлов)`,
-              chunkSize: 100,
-              delayMs,
-              signal,
-              onStatus,
-              onProgress
-            });
-            msgEl.textContent = sha ? `Коммит: ${sha.slice(0, 7)}` : "";
-          } else {
-            const result = await uploadFilesOneByOne({
-              branch,
-              files: filesToUpload,
-              delayMs,
-              signal,
-              onStatus,
-              onProgress
-            });
-            if (result.errors.length > 0) {
-              msgEl.textContent = `Ошибок: ${result.errors.length} (первая: ${result.errors[0].error})`;
-            }
-          }
+          const sha = await commitFilesSingleCommit({
+            branch,
+            files: filesToUpload,
+            message: `Пакетный импорт (${filesToUpload.length} файлов)`,
+            chunkSize: 100,
+            delayMs,
+            signal,
+            onStatus: (text) => { statusEl.textContent = text; },
+            onProgress: (pct) => { barEl.style.width = pct + "%"; }
+          });
+          msgEl.textContent = sha ? `Коммит: ${sha.slice(0, 7)}` : "";
           return;
         }
 
@@ -2265,6 +2242,7 @@ unlisted: true
               });
               allDocs.push({
                 id: saved.id,
+                number: saved.number,
                 title: item.title,
                 body: saved.firstBody,
                 sectionId: secId,
@@ -2419,6 +2397,7 @@ unlisted: true
   async function openReader(doc, section) {
     const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
     const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
+    const needParts = doc.partsCount > 1;
     openModal(`
       <div class="ej-reader">
         <div class="ej-const-meta">
@@ -2429,7 +2408,7 @@ unlisted: true
         </div>
         <h2 class="ej-reader-title">${escapeHtml(doc.title)}</h2>
         ${canModify ? `<div class="ej-owner-actions"><button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать / Перенести</button><button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button></div>` : ""}
-        <div id="ej-sec-reader-body" class="ej-reader-body">${renderMarkdown(doc.body)}${doc.partsCount > 1 ? `<p style="color:#b89968;font-size:0.85rem;">Загрузка полного текста...</p>` : ""}</div>
+        <div id="ej-sec-reader-body" class="ej-reader-body">${renderMarkdown(doc.body)}${needParts ? `<p id="ej-sec-parts-loading" style="color:#b89968;font-size:0.85rem;">Загрузка полного текста...</p>` : ""}</div>
       </div>
     `);
     if (canModify) {
@@ -2443,10 +2422,15 @@ unlisted: true
         } catch (e) { alert("Ошибка удаления: " + e.message); }
       };
     }
-    if (getToken() && doc.partsCount > 1) {
-      const fullText = await fetchDocFullText(doc);
-      const bodyEl = document.getElementById("ej-sec-reader-body");
-      if (bodyEl) bodyEl.innerHTML = renderMarkdown(fullText);
+    if (needParts) {
+      try {
+        const fullText = await fetchDocFullText(doc);
+        const bodyEl = document.getElementById("ej-sec-reader-body");
+        if (bodyEl) bodyEl.innerHTML = renderMarkdown(fullText);
+      } catch (e) {
+        const noteEl = document.getElementById("ej-sec-parts-loading");
+        if (noteEl) noteEl.textContent = "Не удалось загрузить продолжение: " + (e.message || e);
+      }
     }
   }
   async function openDocEditor(existing = null, onAfterSave = null) {
