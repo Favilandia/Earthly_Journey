@@ -3,10 +3,129 @@ title: Разделы — Earthly Journey
 unlisted: true
 ---
 
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+
 <style>
 .ej-sections-dynamic {
   overflow-x: hidden;
+  --ej-r-bg: #10141f;
+  --ej-r-text: #e8e4d9;
+  --ej-r-heading: #f3e6c8;
+  --ej-r-accent: #d4af6a;
+  --ej-r-muted: #a6a196;
+  --ej-r-border: rgba(212, 175, 106, 0.28);
+  --ej-r-code-bg: rgba(212, 175, 106, 0.14);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
+  --ej-r-scheme: dark;
+  --ej-r-font: inherit;
 }
+
+/* Темы для читалки и модальных окон */
+.ej-sections-dynamic[data-reader-theme="light"] {
+  --ej-r-bg: #f7f4ee;
+  --ej-r-text: #24211c;
+  --ej-r-heading: #161411;
+  --ej-r-accent: #8f6d2e;
+  --ej-r-muted: #6e675a;
+  --ej-r-border: rgba(143, 109, 46, 0.28);
+  --ej-r-code-bg: rgba(143, 109, 46, 0.12);
+  --ej-r-quote-bg: rgba(36, 33, 28, 0.045);
+  --ej-r-scheme: light;
+}
+.ej-sections-dynamic[data-reader-theme="sepia"] {
+  --ej-r-bg: #efe6d5;
+  --ej-r-text: #3b3022;
+  --ej-r-heading: #241b11;
+  --ej-r-accent: #8c5e2a;
+  --ej-r-muted: #75634b;
+  --ej-r-border: rgba(140, 94, 42, 0.3);
+  --ej-r-code-bg: rgba(140, 94, 42, 0.13);
+  --ej-r-quote-bg: rgba(59, 48, 34, 0.05);
+  --ej-r-scheme: light;
+}
+.ej-sections-dynamic[data-reader-theme="slate"] {
+  --ej-r-bg: #1e222a;
+  --ej-r-text: #d8dde6;
+  --ej-r-heading: #eef1f6;
+  --ej-r-accent: #c8a96e;
+  --ej-r-muted: #98a2b3;
+  --ej-r-border: rgba(200, 169, 110, 0.24);
+  --ej-r-code-bg: rgba(255, 255, 255, 0.07);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
+  --ej-r-scheme: dark;
+}
+.ej-sections-dynamic[data-reader-theme="sage"] {
+  --ej-r-bg: #eef2ec;
+  --ej-r-text: #232d25;
+  --ej-r-heading: #141d16;
+  --ej-r-accent: #4a6b52;
+  --ej-r-muted: #5e6d61;
+  --ej-r-border: rgba(74, 107, 82, 0.28);
+  --ej-r-code-bg: rgba(74, 107, 82, 0.11);
+  --ej-r-quote-bg: rgba(35, 45, 37, 0.045);
+  --ej-r-scheme: light;
+}
+.ej-sections-dynamic[data-reader-theme="midnight"] {
+  --ej-r-bg: #111827;
+  --ej-r-text: #e2e8f0;
+  --ej-r-heading: #f8fafc;
+  --ej-r-accent: #93c5fd;
+  --ej-r-muted: #94a3b8;
+  --ej-r-border: rgba(147, 197, 253, 0.25);
+  --ej-r-code-bg: rgba(147, 197, 253, 0.12);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
+  --ej-r-scheme: dark;
+}
+
+.ej-topbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.ej-prefs-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+.ej-pref-select {
+  appearance: none;
+  background: rgba(16, 20, 31, 0.78);
+  color: #e8e4d9;
+  border: 1px solid rgba(212, 175, 106, 0.35);
+  border-radius: 3px;
+  padding: 0.36rem 0.65rem;
+  font-size: 0.74rem;
+  font-family: inherit;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.2s, background 0.2s;
+}
+.ej-pref-select:hover,
+.ej-pref-select:focus {
+  border-color: #d4af6a;
+  background: rgba(22, 27, 41, 0.95);
+}
+.ej-reader-prefs {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.85rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--ej-r-border);
+  padding-right: 2.2rem;
+}
+.ej-reader-prefs .ej-pref-select {
+  background: var(--ej-r-quote-bg);
+  color: var(--ej-r-text);
+  border-color: var(--ej-r-border);
+}
+
 .ej-sections-dynamic .ej-const-wrap {
   width: 100%;
   box-sizing: border-box;
@@ -86,10 +205,25 @@ unlisted: true
   transform: translateY(-50%);
 }
 
-/* Жёсткая фиксация цветов модалки (защита от светлой темы Windows/Quartz) */
+/* Жёсткая привязка цветов и шрифта модалки к выбранной теме */
 .ej-sections-dynamic .ej-modal-box {
-  color: #e8e4d9 !important;
-  color-scheme: dark;
+  background: var(--ej-r-bg) !important;
+  color: var(--ej-r-text) !important;
+  border-color: var(--ej-r-border) !important;
+  color-scheme: var(--ej-r-scheme);
+  font-family: var(--ej-r-font) !important;
+  transition: background 0.2s ease, color 0.2s ease;
+}
+.ej-sections-dynamic .ej-modal-close {
+  color: var(--ej-r-muted) !important;
+}
+.ej-sections-dynamic .ej-modal-close:hover {
+  color: var(--ej-r-heading) !important;
+}
+.ej-sections-dynamic .ej-reader .ej-const-meta,
+.ej-sections-dynamic .ej-reader .ej-const-meta span,
+.ej-sections-dynamic .ej-reader .ej-const-meta strong {
+  color: var(--ej-r-muted) !important;
 }
 .ej-sections-dynamic .ej-reader-body,
 .ej-sections-dynamic .ej-reader-body p,
@@ -98,42 +232,69 @@ unlisted: true
 .ej-sections-dynamic .ej-reader-body span,
 .ej-sections-dynamic .ej-reader-body strong,
 .ej-sections-dynamic .ej-reader-body em {
-  color: #e8e4d9 !important;
+  color: var(--ej-r-text) !important;
+  font-family: var(--ej-r-font) !important;
   opacity: 1 !important;
+  line-height: 1.72;
 }
 .ej-sections-dynamic .ej-reader-body h1,
 .ej-sections-dynamic .ej-reader-body h2,
 .ej-sections-dynamic .ej-reader-body h3,
 .ej-sections-dynamic .ej-reader-title {
-  color: #f3e6c8 !important;
+  color: var(--ej-r-heading) !important;
+  font-family: var(--ej-r-font) !important;
   opacity: 1 !important;
 }
 .ej-sections-dynamic .ej-reader-body a {
-  color: #d4af6a !important;
+  color: var(--ej-r-accent) !important;
   background: transparent !important;
   text-decoration: underline;
   word-break: break-all;
 }
 .ej-sections-dynamic .ej-reader-body a:hover {
-  color: #f3e6c8 !important;
+  color: var(--ej-r-heading) !important;
 }
 .ej-sections-dynamic .ej-reader-body code {
-  background: rgba(212, 175, 106, 0.14) !important;
-  color: #e8e4d9 !important;
+  background: var(--ej-r-code-bg) !important;
+  color: var(--ej-r-text) !important;
   padding: 0.1em 0.35em;
   border-radius: 3px;
 }
 .ej-sections-dynamic .ej-reader-body blockquote {
-  color: #cfc8b8 !important;
-  border-left: 3px solid rgba(212, 175, 106, 0.5) !important;
-  background: rgba(255, 255, 255, 0.03) !important;
+  color: var(--ej-r-muted) !important;
+  border-left: 3px solid var(--ej-r-accent) !important;
+  background: var(--ej-r-quote-bg) !important;
   padding: 0.5rem 0.9rem;
   margin: 0.8rem 0;
+}
+.ej-sections-dynamic .ej-reader-body hr {
+  border: none;
+  border-top: 1px solid var(--ej-r-border);
+  margin: 1.1rem 0;
+}
+.ej-sections-dynamic .ej-reader .ej-action-btn {
+  color: var(--ej-r-text);
+  border-color: var(--ej-r-border);
+  background: var(--ej-r-quote-bg);
+}
+
+/* Применение выбранного шрифта к карточкам на странице */
+.ej-sections-dynamic .ej-card-title,
+.ej-sections-dynamic .ej-card-desc,
+.ej-sections-dynamic .ej-subtitle {
+  font-family: var(--ej-r-font);
 }
 
 @media (max-width: 768px) {
   .ej-desktop-only {
     display: none !important;
+  }
+  .ej-topbar-right {
+    gap: 0.4rem;
+  }
+  .ej-pref-select {
+    font-size: 0.7rem;
+    padding: 0.3rem 0.45rem;
   }
   .ej-sections-dynamic .ej-const-wrap {
     padding-left: 0.85rem !important;
@@ -193,10 +354,16 @@ unlisted: true
 }
 </style>
 
-<div id="ej-sec-root" class="ej-hero ej-constellations-page ej-sections-dynamic" data-cols="2">
+<div id="ej-sec-root" class="ej-hero ej-constellations-page ej-sections-dynamic" data-cols="2" data-reader-theme="dark">
 <div class="ej-topbar">
 <a href="/" class="ej-back-link" data-router-ignore onclick="window.location.href='/'; return false;">← НА ГЛАВНУЮ</a>
+<div class="ej-topbar-right">
+<div class="ej-prefs-bar">
+<select id="ej-sec-font" class="ej-pref-select" title="Шрифт текста" aria-label="Шрифт текста"></select>
+<select id="ej-sec-theme" class="ej-pref-select" title="Тема читалки" aria-label="Тема читалки"></select>
+</div>
 <div id="ej-sec-auth-bar" class="ej-auth-bar"></div>
+</div>
 </div>
 <main class="ej-const-wrap">
 <div class="ej-small-star">✦</div>
@@ -275,6 +442,26 @@ unlisted: true
   const META_TITLE = "__constellation_meta__";
   const MAX_DOC_CHARS = 60000;
   const IGNORED_BOTS = new Set(["giscus", "github-actions", "dependabot"]);
+
+  const READER_FONTS = [
+    { id: "default", label: "Шрифт: По умолчанию", css: "inherit" },
+    { id: "literata", label: "Шрифт: Literata", css: "'Literata', Georgia, serif" },
+    { id: "ptserif", label: "Шрифт: PT Serif", css: "'PT Serif', Georgia, serif" },
+    { id: "cormorant", label: "Шрифт: Cormorant Garamond", css: "'Cormorant Garamond', Georgia, serif" },
+    { id: "merriweather", label: "Шрифт: Merriweather", css: "'Merriweather', Georgia, serif" },
+    { id: "inter", label: "Шрифт: Inter", css: "'Inter', system-ui, sans-serif" },
+    { id: "jetbrains", label: "Шрифт: JetBrains Mono", css: "'JetBrains Mono', monospace" }
+  ];
+
+  const READER_THEMES = [
+    { id: "dark", label: "Тема: Ночь" },
+    { id: "light", label: "Тема: Светлая" },
+    { id: "sepia", label: "Тема: Сепия" },
+    { id: "slate", label: "Тема: Графит" },
+    { id: "sage", label: "Тема: Шалфей" },
+    { id: "midnight", label: "Тема: Чернила" }
+  ];
+
   const DEFAULT_SCHEMA = {
     admins: [],
     userNames: {},
@@ -309,6 +496,57 @@ unlisted: true
   let undoTimer = null;
   let undoTickInterval = null;
   let ejImportAbortController = null;
+
+  function getReaderFontId() {
+    const saved = localStorage.getItem("ej_sec_font");
+    return READER_FONTS.some(f => f.id === saved) ? saved : "default";
+  }
+  function getReaderThemeId() {
+    const saved = localStorage.getItem("ej_sec_theme");
+    return READER_THEMES.some(t => t.id === saved) ? saved : "dark";
+  }
+  function applyReaderFont(fontId) {
+    const found = READER_FONTS.find(f => f.id === fontId) || READER_FONTS[0];
+    const root = document.getElementById("ej-sec-root");
+    if (root) root.style.setProperty("--ej-r-font", found.css);
+    localStorage.setItem("ej_sec_font", found.id);
+    const topSel = document.getElementById("ej-sec-font");
+    if (topSel && topSel.value !== found.id) topSel.value = found.id;
+    const modalSel = document.getElementById("ej-reader-font-sel");
+    if (modalSel && modalSel.value !== found.id) modalSel.value = found.id;
+  }
+  function applyReaderTheme(themeId) {
+    const found = READER_THEMES.find(t => t.id === themeId) || READER_THEMES[0];
+    const root = document.getElementById("ej-sec-root");
+    if (root) root.setAttribute("data-reader-theme", found.id);
+    localStorage.setItem("ej_sec_theme", found.id);
+    const topSel = document.getElementById("ej-sec-theme");
+    if (topSel && topSel.value !== found.id) topSel.value = found.id;
+    const modalSel = document.getElementById("ej-reader-theme-sel");
+    if (modalSel && modalSel.value !== found.id) modalSel.value = found.id;
+  }
+  function buildFontOptionsHtml(selectedId) {
+    return READER_FONTS.map(f => `<option value="${f.id}" ${f.id === selectedId ? "selected" : ""}>${f.label}</option>`).join("");
+  }
+  function buildThemeOptionsHtml(selectedId) {
+    return READER_THEMES.map(t => `<option value="${t.id}" ${t.id === selectedId ? "selected" : ""}>${t.label}</option>`).join("");
+  }
+  function initReaderPrefs() {
+    const fontSel = document.getElementById("ej-sec-font");
+    const themeSel = document.getElementById("ej-sec-theme");
+    const curFont = getReaderFontId();
+    const curTheme = getReaderThemeId();
+    if (fontSel) {
+      fontSel.innerHTML = buildFontOptionsHtml(curFont);
+      fontSel.onchange = () => applyReaderFont(fontSel.value);
+    }
+    if (themeSel) {
+      themeSel.innerHTML = buildThemeOptionsHtml(curTheme);
+      themeSel.onchange = () => applyReaderTheme(themeSel.value);
+    }
+    applyReaderFont(curFont);
+    applyReaderTheme(curTheme);
+  }
 
   function getGridCols() {
     const saved = Number(localStorage.getItem("ej_sec_cols"));
@@ -739,24 +977,63 @@ unlisted: true
           cursor = data.repository.discussions.pageInfo.endCursor;
         }
       } else {
-        let page = 1;
-        let keepFetching = true;
-        while (keepFetching) {
-          const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/discussions?per_page=100&page=${page}`);
-          if (!res.ok) throw new Error("Не удалось загрузить данные");
-          const items = await res.json();
-          const mapped = items.map(d => ({
-            id: d.node_id,
-            number: d.number,
-            title: d.title,
-            body: d.body,
-            updatedAt: d.updated_at,
-            author: d.user ? d.user.login : "unknown",
-            avatar: d.user ? d.user.avatar_url : ""
-          }));
-          rawItems = rawItems.concat(mapped);
-          if (items.length < 100) keepFetching = false;
-          else page++;
+        const GUEST_CACHE_KEY = `ej_sec_guest_cache_${OWNER}_${REPO}`;
+        const GUEST_CACHE_TTL_MS = 10 * 60 * 1000;
+        let cached = null;
+        try {
+          const saved = localStorage.getItem(GUEST_CACHE_KEY);
+          if (saved) cached = JSON.parse(saved);
+        } catch (e) {}
+
+        const cacheFresh = cached && Array.isArray(cached.items) && (Date.now() - cached.ts < GUEST_CACHE_TTL_MS);
+
+        if (cacheFresh) {
+          rawItems = cached.items;
+        } else {
+          try {
+            let page = 1;
+            let keepFetching = true;
+            while (keepFetching) {
+              const res = await fetch(`https://api.github.com/repos/${OWNER}/${REPO}/discussions?per_page=100&page=${page}`);
+              if (!res.ok) {
+                if (res.status === 403 && res.headers.get("x-ratelimit-remaining") === "0") {
+                  const resetSec = Number(res.headers.get("x-ratelimit-reset"));
+                  const resetTime = resetSec
+                    ? new Date(resetSec * 1000).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
+                    : "";
+                  const err = new Error(
+                    `Лимит GitHub API для гостей исчерпан${resetTime ? ` (сброс в ${resetTime})` : ""}. Войдите через GitHub или попробуйте позже.`
+                  );
+                  err.isRateLimit = true;
+                  throw err;
+                }
+                throw new Error(`Не удалось загрузить данные (HTTP ${res.status})`);
+              }
+              const items = await res.json();
+              const mapped = items.map(d => ({
+                id: d.node_id,
+                number: d.number,
+                title: d.title,
+                body: d.body,
+                updatedAt: d.updated_at,
+                author: d.user ? d.user.login : "unknown",
+                avatar: d.user ? d.user.avatar_url : ""
+              }));
+              rawItems = rawItems.concat(mapped);
+              if (items.length < 100) keepFetching = false;
+              else page++;
+            }
+            try {
+              localStorage.setItem(GUEST_CACHE_KEY, JSON.stringify({ ts: Date.now(), items: rawItems }));
+            } catch (e) {}
+          } catch (fetchErr) {
+            if (cached && Array.isArray(cached.items)) {
+              rawItems = cached.items;
+              console.warn("Показана сохранённая копия архива:", fetchErr.message);
+            } else {
+              throw fetchErr;
+            }
+          }
         }
       }
       schemaDiscussionId = null;
@@ -2398,8 +2675,14 @@ unlisted: true
     const canModify = isAdmin || (currentUser && section.publicWrite && currentUser.login.toLowerCase() === doc.author.toLowerCase());
     const dateStr = new Date(doc.updatedAt).toLocaleDateString("ru-RU");
     const needParts = doc.partsCount > 1;
+    const curFont = getReaderFontId();
+    const curTheme = getReaderThemeId();
     openModal(`
       <div class="ej-reader">
+        <div class="ej-reader-prefs">
+          <select id="ej-reader-font-sel" class="ej-pref-select" title="Шрифт текста" aria-label="Шрифт текста">${buildFontOptionsHtml(curFont)}</select>
+          <select id="ej-reader-theme-sel" class="ej-pref-select" title="Тема читалки" aria-label="Тема читалки">${buildThemeOptionsHtml(curTheme)}</select>
+        </div>
         <div class="ej-const-meta">
           ${doc.avatar ? `<img src="${escapeHtml(doc.avatar)}" alt="" />` : ""}
           <span>Автор: <strong>${escapeHtml(getUserDisplayName(doc.author))}</strong></span>
@@ -2408,9 +2691,14 @@ unlisted: true
         </div>
         <h2 class="ej-reader-title">${escapeHtml(doc.title)}</h2>
         ${canModify ? `<div class="ej-owner-actions"><button id="ej-sec-doc-edit" class="ej-action-btn">Редактировать / Перенести</button><button id="ej-sec-doc-del" class="ej-action-btn ej-danger">Удалить</button></div>` : ""}
-        <div id="ej-sec-reader-body" class="ej-reader-body">${renderMarkdown(doc.body)}${needParts ? `<p id="ej-sec-parts-loading" style="color:#b89968;font-size:0.85rem;">Загрузка полного текста...</p>` : ""}</div>
+        <div id="ej-sec-reader-body" class="ej-reader-body">${renderMarkdown(doc.body)}${needParts ? `<p id="ej-sec-parts-loading" style="color:var(--ej-r-accent);font-size:0.85rem;">Загрузка полного текста...</p>` : ""}</div>
       </div>
     `);
+    const modalFontSel = document.getElementById("ej-reader-font-sel");
+    const modalThemeSel = document.getElementById("ej-reader-theme-sel");
+    if (modalFontSel) modalFontSel.onchange = () => applyReaderFont(modalFontSel.value);
+    if (modalThemeSel) modalThemeSel.onchange = () => applyReaderTheme(modalThemeSel.value);
+
     if (canModify) {
       document.getElementById("ej-sec-doc-edit").onclick = () => openDocEditor(doc);
       document.getElementById("ej-sec-doc-del").onclick = async () => {
@@ -2537,6 +2825,7 @@ unlisted: true
     currentPage = 1;
     clearUndoToast();
     if (presenceTimer) clearInterval(presenceTimer);
+    initReaderPrefs();
     const colsSelect = document.getElementById("ej-sec-cols");
     const pageSizeSelect = document.getElementById("ej-sec-pagesize");
     if (colsSelect) {
