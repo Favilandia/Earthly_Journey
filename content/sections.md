@@ -5,85 +5,243 @@ unlisted: true
 
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,600;1,400&family=IBM+Plex+Sans:ital,wght@0,400;0,600;1,400&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Lora:ital,wght@0,400;0,600;1,400&family=Merriweather:ital,wght@0,400;0,700;1,400&family=PT+Serif:ital,wght@0,400;0,700;1,400&family=Playfair+Display:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet" />
 
 <style>
 .ej-sections-dynamic {
+  position: relative;
   overflow-x: hidden;
   --ej-r-bg: #10141f;
+  --ej-bg-filter: transparent;
+  --ej-card-bg: rgba(16, 20, 31, 0.72);
+  --ej-ctrl-bg: rgba(16, 20, 31, 0.78);
   --ej-r-text: #e8e4d9;
   --ej-r-heading: #f3e6c8;
   --ej-r-accent: #d4af6a;
   --ej-r-muted: #a6a196;
-  --ej-r-border: rgba(212, 175, 106, 0.28);
+  --ej-r-border: rgba(212, 175, 106, 0.32);
   --ej-r-code-bg: rgba(212, 175, 106, 0.14);
   --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
   --ej-r-scheme: dark;
   --ej-r-font: inherit;
 }
 
-/* Темы для читалки и модальных окон */
+/* Фильтр темы поверх космического фона */
+.ej-sections-dynamic::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: var(--ej-bg-filter);
+  pointer-events: none;
+  z-index: 0;
+  transition: background 0.25s ease;
+}
+
+/* Темы */
 .ej-sections-dynamic[data-reader-theme="light"] {
   --ej-r-bg: #f7f4ee;
+  --ej-bg-filter: rgba(247, 244, 238, 0.84);
+  --ej-card-bg: rgba(255, 253, 248, 0.88);
+  --ej-ctrl-bg: rgba(255, 253, 248, 0.9);
   --ej-r-text: #24211c;
   --ej-r-heading: #161411;
   --ej-r-accent: #8f6d2e;
-  --ej-r-muted: #6e675a;
-  --ej-r-border: rgba(143, 109, 46, 0.28);
+  --ej-r-muted: #5f584c;
+  --ej-r-border: rgba(143, 109, 46, 0.32);
   --ej-r-code-bg: rgba(143, 109, 46, 0.12);
   --ej-r-quote-bg: rgba(36, 33, 28, 0.045);
   --ej-r-scheme: light;
 }
 .ej-sections-dynamic[data-reader-theme="sepia"] {
   --ej-r-bg: #efe6d5;
+  --ej-bg-filter: rgba(239, 230, 213, 0.85);
+  --ej-card-bg: rgba(247, 240, 226, 0.88);
+  --ej-ctrl-bg: rgba(247, 240, 226, 0.92);
   --ej-r-text: #3b3022;
   --ej-r-heading: #241b11;
   --ej-r-accent: #8c5e2a;
-  --ej-r-muted: #75634b;
-  --ej-r-border: rgba(140, 94, 42, 0.3);
+  --ej-r-muted: #6e5c45;
+  --ej-r-border: rgba(140, 94, 42, 0.32);
   --ej-r-code-bg: rgba(140, 94, 42, 0.13);
   --ej-r-quote-bg: rgba(59, 48, 34, 0.05);
   --ej-r-scheme: light;
 }
-.ej-sections-dynamic[data-reader-theme="slate"] {
-  --ej-r-bg: #1e222a;
-  --ej-r-text: #d8dde6;
-  --ej-r-heading: #eef1f6;
-  --ej-r-accent: #c8a96e;
-  --ej-r-muted: #98a2b3;
-  --ej-r-border: rgba(200, 169, 110, 0.24);
-  --ej-r-code-bg: rgba(255, 255, 255, 0.07);
-  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
-  --ej-r-scheme: dark;
+.ej-sections-dynamic[data-reader-theme="sand"] {
+  --ej-r-bg: #f3eadb;
+  --ej-bg-filter: rgba(243, 234, 219, 0.84);
+  --ej-card-bg: rgba(250, 244, 233, 0.88);
+  --ej-ctrl-bg: rgba(250, 244, 233, 0.92);
+  --ej-r-text: #332b20;
+  --ej-r-heading: #1f1912;
+  --ej-r-accent: #9a6b32;
+  --ej-r-muted: #6b5e4b;
+  --ej-r-border: rgba(154, 107, 50, 0.32);
+  --ej-r-code-bg: rgba(154, 107, 50, 0.12);
+  --ej-r-quote-bg: rgba(51, 43, 32, 0.05);
+  --ej-r-scheme: light;
 }
 .ej-sections-dynamic[data-reader-theme="sage"] {
   --ej-r-bg: #eef2ec;
+  --ej-bg-filter: rgba(238, 242, 236, 0.85);
+  --ej-card-bg: rgba(246, 249, 245, 0.88);
+  --ej-ctrl-bg: rgba(246, 249, 245, 0.92);
   --ej-r-text: #232d25;
   --ej-r-heading: #141d16;
   --ej-r-accent: #4a6b52;
-  --ej-r-muted: #5e6d61;
-  --ej-r-border: rgba(74, 107, 82, 0.28);
+  --ej-r-muted: #526155;
+  --ej-r-border: rgba(74, 107, 82, 0.32);
   --ej-r-code-bg: rgba(74, 107, 82, 0.11);
   --ej-r-quote-bg: rgba(35, 45, 37, 0.045);
   --ej-r-scheme: light;
 }
+.ej-sections-dynamic[data-reader-theme="lavender"] {
+  --ej-r-bg: #f0eef5;
+  --ej-bg-filter: rgba(240, 238, 245, 0.85);
+  --ej-card-bg: rgba(248, 246, 252, 0.88);
+  --ej-ctrl-bg: rgba(248, 246, 252, 0.92);
+  --ej-r-text: #272333;
+  --ej-r-heading: #171421;
+  --ej-r-accent: #6b5699;
+  --ej-r-muted: #5c556e;
+  --ej-r-border: rgba(107, 86, 153, 0.3);
+  --ej-r-code-bg: rgba(107, 86, 153, 0.12);
+  --ej-r-quote-bg: rgba(39, 35, 51, 0.05);
+  --ej-r-scheme: light;
+}
+.ej-sections-dynamic[data-reader-theme="slate"] {
+  --ej-r-bg: #1e222a;
+  --ej-bg-filter: rgba(30, 34, 42, 0.72);
+  --ej-card-bg: rgba(36, 41, 51, 0.82);
+  --ej-ctrl-bg: rgba(36, 41, 51, 0.9);
+  --ej-r-text: #d8dde6;
+  --ej-r-heading: #eef1f6;
+  --ej-r-accent: #c8a96e;
+  --ej-r-muted: #98a2b3;
+  --ej-r-border: rgba(200, 169, 110, 0.28);
+  --ej-r-code-bg: rgba(255, 255, 255, 0.07);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
+  --ej-r-scheme: dark;
+}
 .ej-sections-dynamic[data-reader-theme="midnight"] {
   --ej-r-bg: #111827;
+  --ej-bg-filter: rgba(17, 24, 39, 0.7);
+  --ej-card-bg: rgba(20, 29, 48, 0.8);
+  --ej-ctrl-bg: rgba(20, 29, 48, 0.9);
   --ej-r-text: #e2e8f0;
   --ej-r-heading: #f8fafc;
   --ej-r-accent: #93c5fd;
   --ej-r-muted: #94a3b8;
-  --ej-r-border: rgba(147, 197, 253, 0.25);
+  --ej-r-border: rgba(147, 197, 253, 0.28);
   --ej-r-code-bg: rgba(147, 197, 253, 0.12);
   --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
   --ej-r-scheme: dark;
 }
+.ej-sections-dynamic[data-reader-theme="forest"] {
+  --ej-r-bg: #121b16;
+  --ej-bg-filter: rgba(18, 27, 22, 0.72);
+  --ej-card-bg: rgba(22, 34, 27, 0.82);
+  --ej-ctrl-bg: rgba(22, 34, 27, 0.9);
+  --ej-r-text: #d7e3da;
+  --ej-r-heading: #ecf5ee;
+  --ej-r-accent: #86b394;
+  --ej-r-muted: #93a899;
+  --ej-r-border: rgba(134, 179, 148, 0.3);
+  --ej-r-code-bg: rgba(134, 179, 148, 0.12);
+  --ej-r-quote-bg: rgba(255, 255, 255, 0.04);
+  --ej-r-scheme: dark;
+}
 
+/* Применение выбранного шрифта ко всему интерфейсу сайта */
+.ej-sections-dynamic,
+.ej-sections-dynamic .ej-title,
+.ej-sections-dynamic .ej-subtitle,
+.ej-sections-dynamic .ej-card-title,
+.ej-sections-dynamic .ej-card-desc,
+.ej-sections-dynamic .ej-const-meta,
+.ej-sections-dynamic .ej-back-link,
+.ej-sections-dynamic .ej-auth-btn,
+.ej-sections-dynamic .ej-user-pill,
+.ej-sections-dynamic .ej-user-pill button,
+.ej-sections-dynamic .ej-action-btn,
+.ej-sections-dynamic .ej-cta,
+.ej-sections-dynamic .ej-sort-label,
+.ej-sections-dynamic .ej-const-select,
+.ej-sections-dynamic .ej-pref-select,
+.ej-sections-dynamic .ej-const-status,
+.ej-sections-dynamic .ej-page-info {
+  font-family: var(--ej-r-font) !important;
+}
+
+/* Слои поверх фильтра */
 .ej-topbar {
   position: relative;
   z-index: 50;
   align-items: flex-start !important;
 }
+.ej-sections-dynamic .ej-const-wrap {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  box-sizing: border-box;
+  transition: max-width 0.2s ease;
+}
+
+/* Адаптация цветов элементов сайта под активную тему */
+.ej-sections-dynamic .ej-title,
+.ej-sections-dynamic .ej-card-title,
+.ej-sections-dynamic .ej-sec-group-header span {
+  color: var(--ej-r-heading) !important;
+}
+.ej-sections-dynamic .ej-small-star,
+.ej-sections-dynamic .ej-card-num,
+.ej-sections-dynamic .ej-card-go {
+  color: var(--ej-r-accent) !important;
+}
+.ej-sections-dynamic .ej-line {
+  background: var(--ej-r-border) !important;
+}
+.ej-sections-dynamic .ej-subtitle,
+.ej-sections-dynamic .ej-card-desc,
+.ej-sections-dynamic .ej-sort-label,
+.ej-sections-dynamic .ej-const-status,
+.ej-sections-dynamic .ej-page-info,
+.ej-sections-dynamic .ej-const-meta {
+  color: var(--ej-r-muted) !important;
+}
+.ej-sections-dynamic .ej-card {
+  background: var(--ej-card-bg) !important;
+  border-color: var(--ej-r-border) !important;
+  color: var(--ej-r-text) !important;
+}
+.ej-sections-dynamic .ej-card:hover {
+  border-color: var(--ej-r-accent) !important;
+}
+.ej-sections-dynamic .ej-back-link,
+.ej-sections-dynamic .ej-auth-btn,
+.ej-sections-dynamic .ej-user-pill,
+.ej-sections-dynamic .ej-action-btn,
+.ej-sections-dynamic .ej-cta,
+.ej-sections-dynamic .ej-const-select {
+  background: var(--ej-ctrl-bg) !important;
+  color: var(--ej-r-text) !important;
+  border-color: var(--ej-r-border) !important;
+}
+.ej-sections-dynamic .ej-user-pill button {
+  color: var(--ej-r-accent) !important;
+}
+.ej-sections-dynamic .ej-action-btn:hover,
+.ej-sections-dynamic .ej-cta:hover,
+.ej-sections-dynamic .ej-back-link:hover,
+.ej-sections-dynamic .ej-auth-btn:hover,
+.ej-sections-dynamic .ej-const-select:hover {
+  border-color: var(--ej-r-accent) !important;
+  color: var(--ej-r-heading) !important;
+}
+.ej-sections-dynamic .ej-const-select option {
+  background: var(--ej-r-bg);
+  color: var(--ej-r-text);
+}
+
 .ej-topbar-right {
   display: flex;
   align-items: flex-start !important;
@@ -105,13 +263,12 @@ unlisted: true
 }
 .ej-pref-select {
   appearance: none;
-  background: rgba(16, 20, 31, 0.78);
-  color: #e8e4d9;
-  border: 1px solid rgba(212, 175, 106, 0.35);
+  background: var(--ej-ctrl-bg);
+  color: var(--ej-r-text);
+  border: 1px solid var(--ej-r-border);
   border-radius: 3px;
   padding: 0.36rem 0.65rem;
   font-size: 0.74rem;
-  font-family: inherit;
   line-height: 1.25;
   margin: 0;
   cursor: pointer;
@@ -119,16 +276,15 @@ unlisted: true
   position: relative;
   z-index: 53;
   pointer-events: auto !important;
-  transition: border-color 0.2s, background 0.2s;
+  transition: border-color 0.2s, background 0.2s, color 0.2s;
 }
 .ej-pref-select option {
-  background: #10141f;
-  color: #e8e4d9;
+  background: var(--ej-r-bg);
+  color: var(--ej-r-text);
 }
 .ej-pref-select:hover,
 .ej-pref-select:focus {
-  border-color: #d4af6a;
-  background: rgba(22, 27, 41, 0.95);
+  border-color: var(--ej-r-accent);
 }
 .ej-reader-prefs {
   display: flex;
@@ -146,11 +302,6 @@ unlisted: true
   border-color: var(--ej-r-border);
 }
 
-.ej-sections-dynamic .ej-const-wrap {
-  width: 100%;
-  box-sizing: border-box;
-  transition: max-width 0.2s ease;
-}
 .ej-sections-dynamic[data-cols="3"] .ej-const-wrap {
   max-width: 1480px;
 }
@@ -293,16 +444,9 @@ unlisted: true
   margin: 1.1rem 0;
 }
 .ej-sections-dynamic .ej-reader .ej-action-btn {
-  color: var(--ej-r-text);
-  border-color: var(--ej-r-border);
-  background: var(--ej-r-quote-bg);
-}
-
-/* Применение выбранного шрифта к карточкам на странице */
-.ej-sections-dynamic .ej-card-title,
-.ej-sections-dynamic .ej-card-desc,
-.ej-sections-dynamic .ej-subtitle {
-  font-family: var(--ej-r-font);
+  color: var(--ej-r-text) !important;
+  border-color: var(--ej-r-border) !important;
+  background: var(--ej-r-quote-bg) !important;
 }
 
 @media (max-width: 768px) {
@@ -380,7 +524,7 @@ unlisted: true
 <div class="ej-topbar-right">
 <div class="ej-prefs-bar">
 <select id="ej-sec-font" class="ej-pref-select" title="Шрифт текста" aria-label="Шрифт текста"></select>
-<select id="ej-sec-theme" class="ej-pref-select" title="Тема читалки" aria-label="Тема читалки"></select>
+<select id="ej-sec-theme" class="ej-pref-select" title="Тема сайта и читалки" aria-label="Тема сайта и читалки"></select>
 </div>
 <div id="ej-sec-auth-bar" class="ej-auth-bar"></div>
 </div>
@@ -467,9 +611,12 @@ unlisted: true
     { id: "default", label: "Шрифт: По умолчанию", css: "inherit" },
     { id: "literata", label: "Шрифт: Literata", css: "'Literata', Georgia, serif" },
     { id: "ptserif", label: "Шрифт: PT Serif", css: "'PT Serif', Georgia, serif" },
+    { id: "lora", label: "Шрифт: Lora", css: "'Lora', Georgia, serif" },
     { id: "cormorant", label: "Шрифт: Cormorant Garamond", css: "'Cormorant Garamond', Georgia, serif" },
+    { id: "playfair", label: "Шрифт: Playfair Display", css: "'Playfair Display', Georgia, serif" },
     { id: "merriweather", label: "Шрифт: Merriweather", css: "'Merriweather', Georgia, serif" },
     { id: "inter", label: "Шрифт: Inter", css: "'Inter', system-ui, sans-serif" },
+    { id: "ibmplex", label: "Шрифт: IBM Plex Sans", css: "'IBM Plex Sans', system-ui, sans-serif" },
     { id: "jetbrains", label: "Шрифт: JetBrains Mono", css: "'JetBrains Mono', monospace" }
   ];
 
@@ -477,9 +624,12 @@ unlisted: true
     { id: "dark", label: "Тема: Ночь" },
     { id: "light", label: "Тема: Светлая" },
     { id: "sepia", label: "Тема: Сепия" },
-    { id: "slate", label: "Тема: Графит" },
+    { id: "sand", label: "Тема: Песок" },
     { id: "sage", label: "Тема: Шалфей" },
-    { id: "midnight", label: "Тема: Чернила" }
+    { id: "lavender", label: "Тема: Лаванда" },
+    { id: "slate", label: "Тема: Графит" },
+    { id: "midnight", label: "Тема: Чернила" },
+    { id: "forest", label: "Тема: Лес" }
   ];
 
   const DEFAULT_SCHEMA = {
