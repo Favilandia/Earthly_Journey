@@ -79,18 +79,29 @@ unlisted: true
   --ej-r-scheme: dark;
 }
 
+.ej-topbar {
+  position: relative;
+  z-index: 50;
+  align-items: flex-start !important;
+}
 .ej-topbar-right {
   display: flex;
-  align-items: center;
+  align-items: flex-start !important;
   gap: 0.55rem;
   flex-wrap: wrap;
   justify-content: flex-end;
+  position: relative;
+  z-index: 51;
+  pointer-events: auto !important;
 }
 .ej-prefs-bar {
   display: inline-flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 0.4rem;
   flex-wrap: wrap;
+  position: relative;
+  z-index: 52;
+  pointer-events: auto !important;
 }
 .ej-pref-select {
   appearance: none;
@@ -101,9 +112,18 @@ unlisted: true
   padding: 0.36rem 0.65rem;
   font-size: 0.74rem;
   font-family: inherit;
+  line-height: 1.25;
+  margin: 0;
   cursor: pointer;
   outline: none;
+  position: relative;
+  z-index: 53;
+  pointer-events: auto !important;
   transition: border-color 0.2s, background 0.2s;
+}
+.ej-pref-select option {
+  background: #10141f;
+  color: #e8e4d9;
 }
 .ej-pref-select:hover,
 .ej-pref-select:focus {
