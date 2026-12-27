@@ -481,6 +481,43 @@
     if (parts.length === 0) return doc.body;
     return [doc.body, ...parts.map(p => p.body)].join("\n\n");
   }
+  async function adminProxy(action, payload = {}) {
+    const token = getToken();
+    const res = await fetch("/api/admin-proxy", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": "Bearer " + token
+      },
+      body: JSON.stringify({ action, ...payload })
+    });
+    let json = {};
+    try { json = await res.json(); } catch (e) {}
+    if (!res.ok || json.error) {
+      throw new Error(json.error || `Ошибка прокси (HTTP ${res.status})`);
+    }
+    return json.data;
+  }
+  function shouldUseAdminProxy(doc) {
+    const token = getToken();
+    if (!doc || !token || token === "local-dev-mock") return false;
+    const u = getEffectiveUser();
+    if (!u || !isEffectiveAdmin()) return false;
+    if (isRealOwnerLogin()) return false;
+    return String(doc.author || "").toLowerCase() !== String(u.login || "").toLowerCase();
+  }
+  async function smartUpdateDiscussion(doc, title, body) {
+    if (shouldUseAdminProxy(doc)) {
+      return await adminProxy("updateDiscussion", { docId: doc.id, title, body });
+    }
+    return await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: doc.id, title, body });
+  }
+  async function smartDeleteDiscussion(doc) {
+    if (shouldUseAdminProxy(doc)) {
+      return await adminProxy("deleteDiscussion", { docId: doc.id });
+    }
+    return await ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+  }
   async function saveDocWithParts(existingDoc, secId, fldId, subId, title, fullText, onStatus = null, tags = []) {
     const cleanTags = normalizeTagsInput(tags);
     const chunks = splitTextIntoChunks(fullText, MAX_DOC_CHARS);
@@ -498,22 +535,39 @@
       }
       return { id: newDocId, number: newDocNumber, firstBody: chunks[0], partsCount: totalParts };
     } else {
+      const useProxy = shouldUseAdminProxy(existingDoc);
       const existingParts = await fetchDocPartComments(existingDoc.id);
-      await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existingDoc.id, title, body: packedFirst });
+      if (useProxy) {
+        await adminProxy("updateDiscussion", { docId: existingDoc.id, title, body: packedFirst });
+      } else {
+        await ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existingDoc.id, title, body: packedFirst });
+      }
       for (let k = 1; k < chunks.length; k++) {
         const partNum = k + 1;
         const packedComment = packPartComment(partNum, chunks[k]);
         const oldComment = existingParts[k - 1];
         if (onStatus) onStatus(`Обновление части ${partNum}/${chunks.length}...`);
         if (oldComment) {
-          await ghGraphQL(`mutation($id: ID!, $body: String!) { updateDiscussionComment(input: {commentId: $id, body: $body}) { comment { id } } }`, { id: oldComment.id, body: packedComment });
+          if (useProxy) {
+            await adminProxy("updateComment", { docId: existingDoc.id, commentId: oldComment.id, body: packedComment });
+          } else {
+            await ghGraphQL(`mutation($id: ID!, $body: String!) { updateDiscussionComment(input: {commentId: $id, body: $body}) { comment { id } } }`, { id: oldComment.id, body: packedComment });
+          }
         } else {
-          await ghGraphQL(`mutation($discussionId: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $discussionId, body: $body}) { comment { id } } }`, { discussionId: existingDoc.id, body: packedComment });
+          if (useProxy) {
+            await adminProxy("addComment", { docId: existingDoc.id, body: packedComment });
+          } else {
+            await ghGraphQL(`mutation($discussionId: ID!, $body: String!) { addDiscussionComment(input: {discussionId: $discussionId, body: $body}) { comment { id } } }`, { discussionId: existingDoc.id, body: packedComment });
+          }
         }
         await sleep(400);
       }
       for (let j = chunks.length - 1; j < existingParts.length; j++) {
-        await ghGraphQL(`mutation($id: ID!) { deleteDiscussionComment(input: {id: $id}) { clientMutationId } }`, { id: existingParts[j].id });
+        if (useProxy) {
+          await adminProxy("deleteComment", { docId: existingDoc.id, commentId: existingParts[j].id });
+        } else {
+          await ghGraphQL(`mutation($id: ID!) { deleteDiscussionComment(input: {id: $id}) { clientMutationId } }`, { id: existingParts[j].id });
+        }
       }
       return { id: existingDoc.id, number: existingDoc.number, firstBody: chunks[0], partsCount: totalParts };
     }
@@ -1103,6 +1157,10 @@
     fetchDocPartComments,
     fetchDocPartCommentsPublic,
     fetchDocFullText,
+    adminProxy,
+    shouldUseAdminProxy,
+    smartUpdateDiscussion,
+    smartDeleteDiscussion,
     saveDocWithParts,
     parseImportedFile,
     countDocsInSectionDeep,

@@ -594,7 +594,7 @@
         stEl.textContent = `Удаление ${i + 1} / ${total}: ${doc.title}`;
         try {
           if (!isMock) {
-            await S.ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+            await S.smartDeleteDiscussion(doc);
           }
           S.allDocs = S.allDocs.filter(d => d.id !== doc.id);
           deleted++;
@@ -737,7 +737,7 @@
         stEl.textContent = `Удаление ${i + 1} / ${total}: ${doc.title}`;
         try {
           if (!isMock) {
-            await S.ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: doc.id });
+            await S.smartDeleteDiscussion(doc);
           }
           S.allDocs = S.allDocs.filter(d => d.id !== doc.id);
           deleted++;

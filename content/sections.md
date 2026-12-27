@@ -11,7 +11,7 @@ unlisted: true
 <div id="ej-sec-root" class="ej-hero ej-constellations-page ej-sections-dynamic" data-cols="2" data-reader-theme="dark">
 <div class="ej-topbar">
 <div class="ej-topbar-left">
-<a href="/" class="ej-back-link" data-router-ignore onclick="window.location.href='/'; return false;">← НА ГЛАВНУЮ</a>
+<a id="ej-sec-home-link" href="/" class="ej-back-link" data-router-ignore>← НА ГЛАВНУЮ</a>
 <button id="ej-sec-back-up" class="ej-back-link ej-back-up" style="display:none;" type="button">← НАЗАД</button>
 </div>
 <div class="ej-topbar-right">

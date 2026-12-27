@@ -456,7 +456,7 @@
         delBtn.disabled = true;
         delBtn.textContent = "Удаление...";
         try {
-          await S.ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: existingDoc.id });
+          await S.smartDeleteDiscussion(existingDoc);
           S.constellationsDocs = (S.constellationsDocs || []).filter(d => d.id !== existingDoc.id);
           closeModal();
           renderView();
@@ -486,7 +486,7 @@
       statusEl.textContent = "Сохранение...";
       try {
         if (existingDoc) {
-          await S.ghGraphQL(`mutation($id: ID!, $title: String!, $body: String!) { updateDiscussion(input: {discussionId: $id, title: $title, body: $body}) { discussion { id } } }`, { id: existingDoc.id, title, body: packedBody });
+          await S.smartUpdateDiscussion(existingDoc, title, packedBody);
           existingDoc.title = title;
           existingDoc.body = body;
           existingDoc.tags = tags;
@@ -578,7 +578,7 @@
         delBtn.disabled = true;
         delBtn.textContent = "Удаление...";
         try {
-          await S.ghGraphQL(`mutation($id: ID!) { deleteDiscussion(input: {id: $id}) { clientMutationId } }`, { id: existingDoc.id });
+          await S.smartDeleteDiscussion(existingDoc);
           S.allDocs = S.allDocs.filter(d => d.id !== existingDoc.id);
           closeModal();
           renderView();
@@ -1255,6 +1255,39 @@
           tagsBtn.setAttribute("aria-expanded", "false");
         }
       });
+    }
+
+    const homeLink = document.getElementById("ej-sec-home-link");
+    if (homeLink) {
+      homeLink.onclick = (e) => {
+        const isAtRootSections =
+          !S.activeConstellations &&
+          !S.activeSectionId &&
+          !S.activeFolderId &&
+          !S.activeSubfolderId &&
+          !String(S.searchQuery || "").trim() &&
+          !S.activeTag;
+        if (isAtRootSections) {
+          e.preventDefault();
+          window.location.href = "/";
+          return false;
+        }
+        e.preventDefault();
+        S.searchQuery = "";
+        S.activeTag = "";
+        if (searchInp) searchInp.value = "";
+        if (searchClr) searchClr.style.display = "none";
+        S.activeConstellations = false;
+        S.activeConstAuthor = null;
+        S.activeSectionId = null;
+        S.activeFolderId = null;
+        S.activeSubfolderId = null;
+        S.currentPage = 1;
+        if (location.hash === "#constellations") history.replaceState(null, "", location.pathname);
+        renderView();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+        return false;
+      };
     }
 
     const backUpBtn = document.getElementById("ej-sec-back-up");
